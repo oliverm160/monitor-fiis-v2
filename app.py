@@ -177,5 +177,3 @@ st.divider()
 st.subheader("📋 Detalhamento por Fundo")
 st.dataframe(df_carteira, use_container_width=True, hide_index=True)
 # ==========================================
-st.subheader("📋 Detalhamento por Fundo")
-st.dataframe(df_carteira, use_container_width=True, hide_index=True)
