@@ -112,9 +112,9 @@ if not df_dividendos.empty:
 st.bar_chart(tabela_grafico)
     
 total_recebido_12m = df_dividendos["Provento Recebido (R$)"].sum()
-    st.caption(f"Total acumulado em proventos nos últimos 12 meses (baseado na sua quantidade atual de cotas): R$ {total_recebido_12m:,.2f}")
+st.caption(f"Total acumulado em proventos nos últimos 12 meses (baseado na sua quantidade atual de cotas): R$ {total_recebido_12m:,.2f}")
 else:
-    st.info("Ainda não há dados de dividendos disponíveis para os ativos informados.")
+st.info("Ainda não há dados de dividendos disponíveis para os ativos informados.")
 
 st.divider()
 
