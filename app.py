@@ -26,7 +26,7 @@ def carregar_dados(lista_fiis):
         pm = item["Preco_Medio"]
 
         fii = yf.Ticker(ticker_yf)
-        
+
         # Cotação atual
         hist_preco = fii.history(period="5d")
         preco_atual = float(hist_preco["Close"].iloc[-1]) if not hist_preco.empty else pm
@@ -109,12 +109,12 @@ if not df_dividendos.empty:
         aggfunc="sum",
         fill_value=0
     ).sort_index()
-st.bar_chart(tabela_grafico)
-    
-total_recebido_12m = df_dividendos["Provento Recebido (R$)"].sum()
-st.caption(f"Total acumulado em proventos nos últimos 12 meses (baseado na sua quantidade atual de cotas): R$ {total_recebido_12m:,.2f}")
+    st.bar_chart(tabela_grafico)
+
+    total_recebido_12m = df_dividendos["Provento Recebido (R$)"].sum()
+    st.caption(f"Total acumulado em proventos nos últimos 12 meses (baseado na sua quantidade atual de cotas): R$ {total_recebido_12m:,.2f}")
 else:
-st.info("Ainda não há dados de dividendos disponíveis para os ativos informados.")
+    st.info("Ainda não há dados de dividendos disponíveis para os ativos informados.")
 
 st.divider()
 
