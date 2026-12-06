@@ -10,8 +10,8 @@ st.title("🏢 Minha Carteira de Fundos Imobiliários")
 # EDITE SUA CARTEIRA AQUI (Ticker, Cotas, Preço Médio)
 # ==========================================
 carteira = [
-    {"Ticker": "GGRC11", "Cotas": 2, "Preco_Medio": 8,8},
-    {"Ticker": "CPTS11", "Cotas": 1, "Preco_Medio": 6,93},
+    {"Ticker": "GGRC11", "Cotas": 2, "Preco_Medio": 8.08},
+    {"Ticker": "CPTS11", "Cotas": 1, "Preco_Medio": 6.93},
 ]
 
 @st.cache_data(ttl=3600)
