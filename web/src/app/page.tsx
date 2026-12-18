@@ -1,5 +1,6 @@
 "use client";
 
+import { LinkFundo } from "@/components/Fundo";
 import { useMemo, useState, type FormEvent } from "react";
 import { BarrasHorizontais, BarrasMensais, type Mes } from "@/components/Graficos";
 import { Aviso, Cartao, Indicador, Moldura } from "@/components/Moldura";
@@ -115,7 +116,7 @@ function Carteira() {
                 <tbody>
                   {linhas.map((l) => (
                     <tr key={l.ticker}>
-                      <td className="font-medium">{l.ticker}</td>
+                      <td className="font-medium"><LinkFundo ticker={l.ticker} /></td>
                       <td className="text-texto-2">{l.setor}</td>
                       <td className="text-right">{l.cotas}</td>
                       <td className="text-right">{formatarBRL(l.precoMedio)}</td>

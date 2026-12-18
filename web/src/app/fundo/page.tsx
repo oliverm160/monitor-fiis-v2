@@ -1,0 +1,479 @@
+"use client";
+
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useMemo, useState, type ReactNode } from "react";
+import { ListaMotivos, SeloAcao } from "@/components/Fundo";
+import { BarrasHorizontais, BarrasMensais, LinhaMensal } from "@/components/Graficos";
+import { Aviso, Cartao, Indicador, Moldura } from "@/components/Moldura";
+import { formatarBRL, formatarPct, metricasProventos, numeroMagico } from "@/lib/analise";
+import { contextoCarteira, montarRadar, useCarteira, useCriterios, useMercado, type FundoMercado, type LinhaRadar } from "@/lib/dados";
+import { avaliarMomento, DICAS_GERAIS, type Veredito } from "@/lib/momento";
+import { recomendar } from "@/lib/recomendacao";
+import { SOBRE_SETOR } from "@/lib/setores";
+import { metaDeRenda, projetar, simularCompra } from "@/lib/simulacao";
+
+export default function PaginaFundo() {
+  return (
+    <Moldura titulo="Análise do fundo">
+      <Suspense fallback={<p className="text-sm text-texto-2">Carregando…</p>}>
+        <Fundo />
+      </Suspense>
+    </Moldura>
+  );
+}
+
+const dec = (v: number, casas = 2) => v.toLocaleString("pt-BR", { minimumFractionDigits: casas, maximumFractionDigits: casas });
+const mesAno = (iso: string | null) => (iso ? iso.slice(0, 7).split("-").reverse().join("/") : "—");
+const grande = (v: number | null) =>
+  v === null ? "—" : v >= 1e9 ? `R$ ${(v / 1e9).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} bi` : `R$ ${Math.round(v / 1e6).toLocaleString("pt-BR")} mi`;
+const numero = (v: string) => Number(v.replace(/\./g, "").replace(",", ".")) || 0;
+
+function Fundo() {
+  const ticker = (useSearchParams().get("t") ?? "").toUpperCase();
+  const { porTicker, carregando, erro } = useMercado();
+  const { posicoes } = useCarteira();
+  const { criterios } = useCriterios();
+  const fundo = porTicker.get(ticker);
+
+  const analise = useMemo(() => {
+    if (!fundo) return null;
+    const linha = montarRadar([fundo])[0];
+    const ctx = contextoCarteira(posicoes, porTicker)(fundo.ticker, fundo.setor);
+    const rec = fundo.vp ? recomendar(linha, ctx, criterios) : null;
+    const momento = rec ? avaliarMomento(linha, rec, criterios.dyMinimo) : null;
+    return { linha, ctx, rec, momento };
+  }, [fundo, posicoes, porTicker, criterios]);
+
+  if (carregando) return <p className="text-sm text-texto-2">Carregando…</p>;
+  if (erro) return <Aviso>Não foi possível carregar os dados de mercado ({erro}). Recarregue a página.</Aviso>;
+  if (!fundo || !analise)
+    return (
+      <Aviso>
+        Fundo “{ticker || "?"}” não encontrado entre os FIIs negociados na bolsa. Volte à{" "}
+        <Link href="/fundos" className="underline">
+          base de fundos
+        </Link>{" "}
+        e escolha um da lista.
+      </Aviso>
+    );
+
+  const { linha, ctx, rec, momento } = analise;
+  const posicao = posicoes.find((p) => p.ticker === fundo.ticker);
+
+  return (
+    <div className="space-y-6">
+      <Cabecalho fundo={fundo} linha={linha} acao={rec?.acao} nota={rec?.nota} pesoFundo={ctx.naCarteira ? ctx.pesoFundoPct : null} cotas={posicao?.cotas} />
+
+      {!rec ? (
+        <Aviso>
+          Este fundo não tem informe mensal na base da CVM usada aqui (comum em Fiagros e fundos novos). Sem valor patrimonial e
+          proventos não há como avaliar. Consulte os documentos oficiais pelos links acima.
+        </Aviso>
+      ) : (
+        <>
+          <MomentoCompra momento={momento!} preco={fundo.preco} dyMinimo={criterios.dyMinimo} />
+          <PorQue motivos={rec.motivos} />
+        </>
+      )}
+
+      <Proventos fundo={fundo} linha={linha} />
+      <Simulador fundo={fundo} linha={linha} cotasAtuais={posicao?.cotas ?? 0} />
+      <RaioX fundo={fundo} linha={linha} />
+      <Dicas setor={fundo.setor} />
+
+      <p className="text-xs text-texto-2">
+        Análise automática com dados públicos (CVM e cotação do último pregão). Não é recomendação de investimento: leia o relatório
+        gerencial e os fatos relevantes do fundo antes de decidir.
+      </p>
+    </div>
+  );
+}
+
+// ---------- Cabeçalho ----------
+
+function Cabecalho(p: {
+  fundo: FundoMercado;
+  linha: LinhaRadar;
+  acao?: Parameters<typeof SeloAcao>[0]["acao"];
+  nota?: number;
+  pesoFundo: number | null;
+  cotas?: number;
+}) {
+  const { fundo, linha } = p;
+  const cnpj = fundo.cnpj?.replace(/\D/g, "");
+  const t = fundo.ticker.toLowerCase();
+  const links = [
+    cnpj && { href: `https://fnet.bmfbovespa.com.br/fnet/publico/abrirGerenciadorDocumentosCVM?cnpjFundo=${cnpj}`, rotulo: "Relatórios e fatos relevantes (B3)" },
+    { href: `https://statusinvest.com.br/fundos-imobiliarios/${t}`, rotulo: "Status Invest" },
+    { href: `https://www.fundsexplorer.com.br/funds/${t}`, rotulo: "Funds Explorer" },
+  ].filter(Boolean) as { href: string; rotulo: string }[];
+
+  return (
+    <section className="rounded-xl border border-borda bg-superficie p-5">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0">
+          <p className="text-xs text-texto-2">
+            {fundo.setor}
+            {fundo.setorEstimado && " (estimado)"}
+            {p.cotas ? ` · você tem ${p.cotas} cotas${p.pesoFundo !== null ? `, ${formatarPct(p.pesoFundo, 0)} da carteira` : ""}` : ""}
+          </p>
+          <h2 className="mt-1 text-3xl font-semibold tracking-tight">{fundo.ticker}</h2>
+          <p className="mt-1 text-sm text-texto-2">{fundo.nome}</p>
+        </div>
+        <div className="text-right">
+          {p.acao && <SeloAcao acao={p.acao} grande />}
+          {p.nota !== undefined && <p className="num mt-2 text-sm text-texto-2">Nota {p.nota} de 100</p>}
+        </div>
+      </div>
+      <dl className="num mt-5 grid grid-cols-2 gap-4 sm:grid-cols-4">
+        <Dado rotulo="Cotação" valor={formatarBRL(fundo.preco)} />
+        <Dado rotulo="P/VP" valor={linha.pvp > 0 ? dec(linha.pvp) : "—"} />
+        <Dado rotulo="DY 12 meses" valor={linha.mesesPagos ? formatarPct(linha.dy12m, 1) : "—"} />
+        <Dado rotulo="Provento médio" valor={linha.mediaMensal ? `${formatarBRL(linha.mediaMensal)}/mês` : "—"} />
+      </dl>
+      <p className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+        {links.map((l) => (
+          <a key={l.href} href={l.href} target="_blank" rel="noopener noreferrer" className="text-serie hover:underline">
+            {l.rotulo} ↗
+          </a>
+        ))}
+      </p>
+    </section>
+  );
+}
+
+function Dado({ rotulo, valor, detalhe }: { rotulo: string; valor: ReactNode; detalhe?: ReactNode }) {
+  return (
+    <div>
+      <dt className="text-xs text-texto-2">{rotulo}</dt>
+      <dd className="mt-0.5 font-semibold">{valor}</dd>
+      {detalhe && <dd className="text-xs text-texto-2">{detalhe}</dd>}
+    </div>
+  );
+}
+
+// ---------- Bom momento? ----------
+
+const COR_VEREDITO: Record<Veredito, { classe: string; icone: string }> = {
+  "Bom momento": { classe: "text-bom", icone: "▲" },
+  "Preço justo": { classe: "text-texto", icone: "●" },
+  Aguarde: { classe: "text-aviso-texto", icone: "⏸" },
+  Evite: { classe: "text-ruim", icone: "▼" },
+};
+
+function MomentoCompra({ momento, preco, dyMinimo }: { momento: ReturnType<typeof avaliarMomento>; preco: number; dyMinimo: number }) {
+  const cor = COR_VEREDITO[momento.veredito];
+  return (
+    <Cartao titulo="É um bom momento para comprar?">
+      <p className={`text-2xl font-semibold ${cor.classe}`}>
+        <span aria-hidden>{cor.icone} </span>
+        {momento.veredito}
+      </p>
+      <p className="mt-2 max-w-3xl text-sm">{momento.resumo}</p>
+      <dl className="num mt-5 grid gap-4 sm:grid-cols-3">
+        <Dado rotulo="Preço hoje" valor={formatarBRL(preco)} />
+        <Dado
+          rotulo={`Preço-teto para ${dyMinimo.toLocaleString("pt-BR")}% ao ano`}
+          valor={momento.precoTeto ? formatarBRL(momento.precoTeto) : "—"}
+          detalhe={
+            momento.distanciaTetoPct !== null
+              ? momento.distanciaTetoPct > 0
+                ? `hoje ${formatarPct(momento.distanciaTetoPct, 0)} acima`
+                : `hoje ${formatarPct(-momento.distanciaTetoPct, 0)} abaixo`
+              : undefined
+          }
+        />
+        <Dado
+          rotulo="Faixa de compra pelo patrimônio (P/VP 0,85 a 1,00)"
+          valor={momento.faixaCompra ? `${formatarBRL(momento.faixaCompra[0])} a ${formatarBRL(momento.faixaCompra[1])}` : "—"}
+        />
+      </dl>
+      <p className="mt-4 text-xs text-texto-2">
+        Preço-teto = provento médio dos últimos 12 meses × 12 ÷ o seu DY mínimo. Mude o DY mínimo na página{" "}
+        <Link href="/recomendacoes" className="underline">
+          Recomendações
+        </Link>
+        .
+      </p>
+    </Cartao>
+  );
+}
+
+function PorQue({ motivos }: { motivos: Parameters<typeof ListaMotivos>[0]["motivos"] }) {
+  const pro = motivos.filter((m) => m.tipo === "positivo");
+  const contra = motivos.filter((m) => m.tipo !== "positivo");
+  return (
+    <div className="grid gap-6 md:grid-cols-2">
+      <Cartao titulo="Por que comprar">
+        {pro.length ? <ListaMotivos motivos={pro} /> : <p className="text-sm text-texto-2">Nenhum ponto forte pelos critérios.</p>}
+      </Cartao>
+      <Cartao titulo="Por que ter cuidado">
+        {contra.length ? <ListaMotivos motivos={contra} /> : <p className="text-sm text-texto-2">Nenhum alerta pelos critérios.</p>}
+      </Cartao>
+    </div>
+  );
+}
+
+// ---------- Proventos ----------
+
+function Proventos({ fundo, linha }: { fundo: FundoMercado; linha: LinhaRadar }) {
+  const m = metricasProventos(
+    fundo.proventos.map(([data, valor]) => ({ data, valor })),
+    fundo.preco,
+    // Mesma janela das outras páginas: 12 meses até o último informe (que chega com atraso)
+    fundo.proventos.length ? new Date(new Date(`${fundo.proventos.at(-1)![0]}T12:00:00Z`).getTime() + 20 * 86_400_000) : undefined,
+  );
+  const meses = m.ultimos12m.map((p) => ({ mes: p.data.slice(0, 7), total: p.valor, porFundo: [{ ticker: fundo.ticker, valor: p.valor }] }));
+  const ultimo = fundo.proventos.at(-1);
+  return (
+    <Cartao titulo="Proventos por cota, mês a mês">
+      {fundo.proventos.length === 0 ? (
+        <p className="text-sm text-texto-2">Sem proventos informados à CVM nos últimos meses.</p>
+      ) : (
+        <>
+          <dl className="num mb-5 grid grid-cols-2 gap-4 sm:grid-cols-5">
+            <Dado rotulo="Último" valor={ultimo ? formatarBRL(ultimo[1]) : "—"} detalhe={ultimo ? mesAno(ultimo[0]) : undefined} />
+            <Dado rotulo="Média mensal" valor={formatarBRL(linha.mediaMensal)} detalhe="sem extraordinários" />
+            <Dado rotulo="Total em 12 meses" valor={formatarBRL(m.total12m)} />
+            <Dado rotulo="Meses com provento" valor={`${linha.mesesPagos} de 12`} />
+            <Dado
+              rotulo="Tendência"
+              valor={`${linha.tendencia > 0 ? "+" : ""}${formatarPct(linha.tendencia, 0)}`}
+              detalhe="últimos 6 meses × 6 anteriores"
+            />
+          </dl>
+          <BarrasMensais meses={meses} />
+          <p className="mt-3 text-xs text-texto-2">
+            Valores estimados pelo informe mensal entregue à CVM (DY do mês × valor patrimonial). Podem diferir alguns centavos do
+            valor anunciado pelo fundo. {m.extraordinario && "Houve um mês extraordinário, que não entra na média."}
+          </p>
+        </>
+      )}
+    </Cartao>
+  );
+}
+
+// ---------- Simulador ----------
+
+function Campo({ rotulo, valor, muda, sufixo }: { rotulo: string; valor: string; muda: (v: string) => void; sufixo?: string }) {
+  return (
+    <label className="text-sm">
+      <span className="mb-1 block font-medium">{rotulo}</span>
+      <span className="flex items-center gap-2">
+        <input value={valor} onChange={(e) => muda(e.target.value)} inputMode="decimal" className="campo num" />
+        {sufixo && <span className="text-texto-2">{sufixo}</span>}
+      </span>
+    </label>
+  );
+}
+
+function Simulador({ fundo, linha, cotasAtuais }: { fundo: FundoMercado; linha: LinhaRadar; cotasAtuais: number }) {
+  const [valor, setValor] = useState("1000");
+  const [meta, setMeta] = useState("500");
+  const [inicial, setInicial] = useState("1000");
+  const [aporte, setAporte] = useState("300");
+  const [anos, setAnos] = useState(10);
+  const [reinvestir, setReinvestir] = useState(true);
+
+  const provento = linha.mediaMensal;
+  if (!(provento > 0))
+    return (
+      <Cartao titulo="Simulador de investimento">
+        <p className="text-sm text-texto-2">Sem histórico de proventos, não há como simular a renda deste fundo.</p>
+      </Cartao>
+    );
+
+  const compra = simularCompra(numero(valor), fundo.preco, provento);
+  const alvo = metaDeRenda(numero(meta), fundo.preco, provento, cotasAtuais);
+  const pontos = projetar({ preco: fundo.preco, proventoMensal: provento, valorInicial: numero(inicial), aporteMensal: numero(aporte), anos, reinvestir });
+  const fim = pontos.at(-1);
+  const magico = numeroMagico(fundo.preco, provento);
+  const anosMostrados = pontos.filter((p) => p.ano === 0 || p.ano === 1 || p.ano % (anos > 10 ? 5 : 2) === 0 || p.ano === anos);
+
+  return (
+    <Cartao titulo="Simulador de investimento">
+      <p className="-mt-2 mb-5 text-sm text-texto-2">
+        Usa a cotação de hoje ({formatarBRL(fundo.preco)}) e o provento médio ({formatarBRL(provento)} por cota/mês). Supõe que os dois
+        ficam iguais: é uma estimativa, não uma promessa.
+      </p>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <div className="rounded-lg border border-borda p-4">
+          <h3 className="text-sm font-semibold">Quanto rende se eu investir…</h3>
+          <div className="mt-3">
+            <Campo rotulo="Valor" valor={valor} muda={setValor} sufixo="reais" />
+          </div>
+          <dl className="num mt-4 grid grid-cols-3 gap-3">
+            <Dado rotulo="Cotas" valor={compra.cotas.toLocaleString("pt-BR")} detalhe={`sobra ${formatarBRL(compra.sobra)}`} />
+            <Dado rotulo="Renda por mês" valor={formatarBRL(compra.rendaMensal)} />
+            <Dado rotulo="Renda por ano" valor={formatarBRL(compra.rendaMensal * 12)} />
+          </dl>
+        </div>
+        <div className="rounded-lg border border-borda p-4">
+          <h3 className="text-sm font-semibold">Quanto preciso para receber…</h3>
+          <div className="mt-3">
+            <Campo rotulo="Renda desejada" valor={meta} muda={setMeta} sufixo="reais por mês" />
+          </div>
+          {alvo && (
+            <dl className="num mt-4 grid grid-cols-3 gap-3">
+              <Dado rotulo="Cotas no total" valor={alvo.cotas.toLocaleString("pt-BR")} detalhe={cotasAtuais ? `você tem ${cotasAtuais}` : undefined} />
+              <Dado rotulo="Faltam" valor={`${alvo.faltam.toLocaleString("pt-BR")} cotas`} />
+              <Dado rotulo="Investimento" valor={formatarBRL(alvo.investimento)} />
+            </dl>
+          )}
+          <p className="mt-3 text-xs text-texto-2">
+            Número mágico: com {magico.toLocaleString("pt-BR")} cotas ({formatarBRL(magico * fundo.preco)}), o provento do mês compra 1
+            cota nova sozinho.
+          </p>
+        </div>
+      </div>
+
+      <div className="mt-6 rounded-lg border border-borda p-4">
+        <h3 className="text-sm font-semibold">Projeção com aportes mensais</h3>
+        <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Campo rotulo="Valor inicial" valor={inicial} muda={setInicial} sufixo="reais" />
+          <Campo rotulo="Aporte por mês" valor={aporte} muda={setAporte} sufixo="reais" />
+          <label className="text-sm">
+            <span className="mb-1 flex justify-between font-medium">
+              Prazo <span className="num font-normal text-texto-2">{anos} anos</span>
+            </span>
+            <input type="range" min={1} max={30} value={anos} onChange={(e) => setAnos(Number(e.target.value))} className="mt-3 w-full accent-[var(--serie-1)]" />
+          </label>
+          <label className="flex items-center gap-2 self-end pb-2 text-sm">
+            <input type="checkbox" checked={reinvestir} onChange={(e) => setReinvestir(e.target.checked)} />
+            Reinvestir os proventos
+          </label>
+        </div>
+        {fim && (
+          <>
+            <div className="mt-5 grid gap-4 sm:grid-cols-3">
+              <Indicador rotulo={`Renda mensal em ${anos} anos`} valor={formatarBRL(fim.rendaMensal)} detalhe={`${fim.cotas.toLocaleString("pt-BR")} cotas`} />
+              <Indicador rotulo="Patrimônio" valor={formatarBRL(fim.patrimonio)} detalhe={`você colocou ${formatarBRL(fim.investidoDoBolso)}`} />
+              <Indicador rotulo="Proventos recebidos" valor={formatarBRL(fim.proventosRecebidos)} detalhe={reinvestir ? "todos reinvestidos" : "sacados"} />
+            </div>
+            <div className="-mx-4 mt-4 overflow-x-auto">
+              <table className="tabela num w-full text-sm">
+                <thead>
+                  <tr>
+                    <th>Ano</th>
+                    <th className="text-right">Cotas</th>
+                    <th className="text-right">Você colocou</th>
+                    <th className="text-right">Patrimônio</th>
+                    <th className="text-right">Renda por mês</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {anosMostrados.map((p) => (
+                    <tr key={p.ano}>
+                      <td>{p.ano === 0 ? "Hoje" : `${p.ano}º`}</td>
+                      <td className="text-right">{p.cotas.toLocaleString("pt-BR")}</td>
+                      <td className="text-right">{formatarBRL(p.investidoDoBolso)}</td>
+                      <td className="text-right">{formatarBRL(p.patrimonio)}</td>
+                      <td className="text-right font-medium">{formatarBRL(p.rendaMensal)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+        <p className="mt-3 text-xs text-texto-2">
+          Não considera valorização da cota, inflação nem reajuste dos proventos. Na prática, bons fundos reajustam os aluguéis pela
+          inflação, então a renda real tende a ser maior; fundos ruins podem cortar proventos.
+        </p>
+      </div>
+    </Cartao>
+  );
+}
+
+// ---------- Raio-X ----------
+
+function RaioX({ fundo, linha }: { fundo: FundoMercado; linha: LinhaRadar }) {
+  // Idade até o último informe (data fixa nos dados, para a página não mudar a cada renderização)
+  const ate = fundo.vpData ? new Date(fundo.vpData).getTime() : null;
+  const idade = fundo.inicio && ate ? Math.floor((ate - new Date(fundo.inicio).getTime()) / (365.25 * 86_400_000)) : null;
+  const historico = fundo.historicoVP.map(([mes, valor]) => ({ mes: mes.slice(0, 7), valor }));
+  const composicao = fundo.composicao
+    ? [
+        { rotulo: "Imóveis", pct: fundo.composicao.imoveis },
+        { rotulo: "CRI e outros títulos de crédito", pct: fundo.composicao.papel },
+        { rotulo: "Cotas de outros FIIs", pct: fundo.composicao.fundos },
+      ].filter((c) => c.pct > 0)
+    : [];
+  return (
+    <div className="grid gap-6 lg:grid-cols-3">
+      <div className="lg:col-span-2">
+        <Cartao titulo="Valor patrimonial por cota (informe da CVM)">
+          <LinhaMensal pontos={historico} />
+          {linha.vpVar12m !== null && (
+            <p className={`mt-2 text-sm ${linha.vpVar12m < -5 ? "text-ruim" : linha.vpVar12m >= 0 ? "text-bom" : "text-texto-2"}`}>
+              {linha.vpVar12m >= 0 ? "▲" : "▼"} {formatarPct(Math.abs(linha.vpVar12m), 1)} em 12 meses.{" "}
+              <span className="text-texto-2">
+                {linha.vpVar12m < -5
+                  ? "Queda forte: VP caindo sem parar é sinal de que o fundo perde valor (venda de imóveis com prejuízo, reavaliação ou calote)."
+                  : linha.vpVar12m < 0
+                    ? "Pequena oscilação, normal. Fique de olho só se a queda continuar por muitos meses."
+                    : "Patrimônio preservado ou crescendo: bom sinal."}
+              </span>
+            </p>
+          )}
+        </Cartao>
+      </div>
+      <Cartao titulo="Onde o dinheiro está aplicado">
+        {composicao.length ? (
+          <BarrasHorizontais itens={composicao} />
+        ) : (
+          <p className="text-sm text-texto-2">Sem composição no informe da CVM.</p>
+        )}
+      </Cartao>
+      <div className="lg:col-span-3">
+        <Cartao titulo="Raio-X">
+          <dl className="num grid grid-cols-2 gap-x-4 gap-y-5 sm:grid-cols-3 lg:grid-cols-6">
+            <Dado rotulo="VP por cota" valor={fundo.vp ? formatarBRL(fundo.vp) : "—"} detalhe={`informe de ${mesAno(fundo.vpData)}`} />
+            <Dado rotulo="Patrimônio" valor={grande(fundo.patrimonio)} />
+            <Dado rotulo="Cotistas" valor={fundo.cotistas ? fundo.cotistas.toLocaleString("pt-BR") : "—"} />
+            <Dado rotulo="Negociado no último pregão" valor={fundo.volume === null ? "—" : fundo.volume < 1e6 ? `R$ ${Math.round(fundo.volume / 1000).toLocaleString("pt-BR")} mil` : grande(fundo.volume)} />
+            <Dado rotulo="Taxa de administração" valor={fundo.taxaAdm !== null ? `${dec(fundo.taxaAdm)}% ao ano` : "—"} detalhe="do patrimônio" />
+            <Dado rotulo="Gestão" valor={fundo.gestao ?? "—"} detalhe={fundo.gestao === "Ativa" ? "o gestor compra e vende ativos" : undefined} />
+            <Dado rotulo="Em funcionamento" valor={idade !== null ? `${idade} ${idade === 1 ? "ano" : "anos"}` : "—"} detalhe={fundo.inicio ? `desde ${mesAno(fundo.inicio)}` : undefined} />
+            <Dado rotulo="Administrador" valor={<span className="text-sm font-normal">{fundo.administrador ?? "—"}</span>} />
+            <Dado rotulo="CNPJ" valor={<span className="text-sm font-normal">{fundo.cnpj ?? "—"}</span>} />
+          </dl>
+        </Cartao>
+      </div>
+    </div>
+  );
+}
+
+// ---------- Dicas ----------
+
+function Dicas({ setor }: { setor: string }) {
+  const sobre = SOBRE_SETOR[setor];
+  return (
+    <div className="grid gap-6 md:grid-cols-2">
+      <Cartao titulo={`Sobre fundos de ${setor}`}>
+        {sobre ? (
+          <>
+            <p className="text-sm">{sobre.oQueE}</p>
+            <p className="mt-4 text-sm font-medium">O que observar</p>
+            <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-texto-2">
+              {sobre.observe.map((o) => (
+                <li key={o}>{o}</li>
+              ))}
+            </ul>
+          </>
+        ) : (
+          <p className="text-sm text-texto-2">Sem descrição para este setor.</p>
+        )}
+      </Cartao>
+      <Cartao titulo="Dicas de quando comprar">
+        <ul className="list-disc space-y-1 pl-5 text-sm text-texto-2">
+          {DICAS_GERAIS.map((d) => (
+            <li key={d}>{d}</li>
+          ))}
+        </ul>
+      </Cartao>
+    </div>
+  );
+}

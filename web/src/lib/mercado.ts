@@ -16,6 +16,13 @@ export type FundoMercado = {
   patrimonio: number | null; // patrimônio líquido (R$)
   cotistas: number | null;
   proventos: [string, number][]; // [mês AAAA-MM-01, R$ por cota], estimados pelo informe da CVM
+  historicoVP: [string, number][]; // [mês, VP por cota] dos últimos 13 informes
+  cnpj: string | null;
+  inicio: string | null;
+  gestao: string | null;
+  administrador: string | null;
+  taxaAdm: number | null; // % ao ano
+  composicao: { papel: number; imoveis: number; fundos: number } | null; // % de cada tipo de ativo
 };
 
 export type Mercado = { geradoEm: string; fundos: FundoMercado[] };
@@ -37,6 +44,12 @@ export function interpretarListaBrapi(json: ListaBrapi): CotacaoBolsa[] {
 }
 
 const arred = (v: number, casas: number) => Math.round(v * 10 ** casas) / 10 ** casas;
+
+function percentuais(c: { papel: number; imoveis: number; fundos: number } | null) {
+  const total = c ? c.papel + c.imoveis + c.fundos : 0;
+  if (!c || total <= 0) return null;
+  return { papel: Math.round((c.papel / total) * 100), imoveis: Math.round((c.imoveis / total) * 100), fundos: Math.round((c.fundos / total) * 100) };
+}
 
 /** Cruza as cotações da bolsa com o informe da CVM. Entram só fundos negociados em bolsa. */
 export function montarMercado(informe: InformeCVM, cotacoes: CotacaoBolsa[], agora = new Date()): Mercado {
@@ -69,6 +82,13 @@ export function montarMercado(informe: InformeCVM, cotacoes: CotacaoBolsa[], ago
       patrimonio: v && v.patrimonio > 0 ? Math.round(v.patrimonio) : null,
       cotistas: v?.cotistas ?? null,
       proventos: (proventos.get(c.ticker) ?? []).sort(([a], [b]) => a.localeCompare(b)),
+      historicoVP: (v?.historicoVP ?? []).slice(-13).map((h): [string, number] => [h.mes, arred(h.vp, 4)]),
+      cnpj: v?.cnpj ?? null,
+      inicio: v?.inicio ?? null,
+      gestao: v?.gestao ?? null,
+      administrador: v?.administrador ?? null,
+      taxaAdm: v?.taxaAdmAno ?? null,
+      composicao: percentuais(v?.composicao ?? null),
     };
   });
   return { geradoEm: agora.toISOString(), fundos: fundos.sort((a, b) => a.ticker.localeCompare(b.ticker)) };

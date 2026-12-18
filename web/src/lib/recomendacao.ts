@@ -53,7 +53,10 @@ function reais(v: number): string {
   if (v >= 1e9) return `R$ ${(v / 1e9).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} bi`;
   return `R$ ${Math.round(v / 1e6).toLocaleString("pt-BR")} mi`;
 }
-const milhares = (v: number) => (v >= 1000 ? `${Math.round(v / 1000).toLocaleString("pt-BR")} mil` : String(v));
+const milhares = (v: number) =>
+  v >= 1_000_000
+    ? `${(v / 1_000_000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} ${v < 2_000_000 ? "milhão" : "milhões"} de`
+    : v >= 1000 ? `${Math.round(v / 1000).toLocaleString("pt-BR")} mil` : String(v);
 
 /** Analisa a qualidade do fundo, sem olhar a carteira. */
 export function motivosDoFundo(f: DadosFundo, c: Criterios = CRITERIOS_PADRAO): Motivo[] {

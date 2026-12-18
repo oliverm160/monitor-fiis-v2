@@ -13,6 +13,10 @@ export type VPFundo = {
   historicoVP: { mes: string; vp: number }[]; // VP por cota em cada mês informado (AAAA-MM-DD)
   segmento: string; // segmento declarado à CVM (pouco confiável sozinho)
   composicao: Composicao | null; // onde o dinheiro do fundo está aplicado, no último informe
+  inicio: string | null; // data de início de funcionamento (AAAA-MM-DD)
+  gestao: string | null; // "Ativa" ou "Passiva"
+  administrador: string | null;
+  taxaAdmAno: number | null; // despesa com taxa de administração, % do patrimônio ao ano
 };
 
 /** Valores (R$) aplicados em cada tipo de ativo. */
@@ -74,14 +78,23 @@ export function extrairInforme(
   complemento: Record<string, string>[],
   ativoPassivo: Record<string, string>[] = [],
 ): InformeCVM {
-  const isinPorCnpj = new Map<string, { ticker: string; nome: string; segmento: string; data: string }>();
+  type Cadastro = { ticker: string; nome: string; segmento: string; data: string; inicio: string; gestao: string; administrador: string };
+  const isinPorCnpj = new Map<string, Cadastro>();
   for (const l of geral) {
     const ticker = tickerDoIsin(coluna(l, "Codigo_ISIN"));
     const cnpj = coluna(l, "CNPJ_Fundo_Classe", "CNPJ_Fundo");
     const data = coluna(l, "Data_Referencia");
     const atual = isinPorCnpj.get(cnpj);
     if (ticker && cnpj && (!atual || data >= atual.data))
-      isinPorCnpj.set(cnpj, { ticker, nome: coluna(l, "Nome_Fundo_Classe", "Nome_Fundo"), segmento: coluna(l, "Segmento_Atuacao"), data });
+      isinPorCnpj.set(cnpj, {
+        ticker,
+        nome: coluna(l, "Nome_Fundo_Classe", "Nome_Fundo"),
+        segmento: coluna(l, "Segmento_Atuacao"),
+        data,
+        inicio: coluna(l, "Data_Funcionamento"),
+        gestao: coluna(l, "Tipo_Gestao"),
+        administrador: coluna(l, "Nome_Administrador"),
+      });
   }
 
   const composicaoPorCnpj = new Map<string, { data: string; versao: number; c: Composicao }>();
@@ -104,7 +117,7 @@ export function extrairInforme(
   }
 
   // Por CNPJ e mês, fica a maior versão do informe (reenvios corrigem os anteriores)
-  type Mes = { versao: number; vp: number; pl: number; cotistas: number | null; dy: number | null };
+  type Mes = { versao: number; vp: number; pl: number; cotistas: number | null; dy: number | null; taxaAdm: number | null };
   const porCnpj = new Map<string, Map<string, Mes>>();
   for (const l of complemento) {
     const cnpj = coluna(l, "CNPJ_Fundo_Classe", "CNPJ_Fundo");
@@ -119,9 +132,18 @@ export function extrairInforme(
     if (!cnpj || !data || !(vp > 0)) continue;
     const dyTxt = coluna(l, "Percentual_Dividend_Yield_Mes");
     const cotistas = num(coluna(l, "Total_Numero_Cotistas"));
+    const taxaTxt = coluna(l, "Percentual_Despesas_Taxa_Administracao");
+    const taxaAdm = taxaTxt === "" ? null : num(taxaTxt);
     const meses = porCnpj.get(cnpj) ?? new Map<string, Mes>();
     const atual = meses.get(data);
-    if (!atual || versao > atual.versao) meses.set(data, { versao, vp, pl, cotistas: cotistas > 0 ? cotistas : null, dy: dyTxt === "" ? null : num(dyTxt) });
+    if (!atual || versao > atual.versao) meses.set(data, {
+        versao,
+        vp,
+        pl,
+        cotistas: cotistas > 0 ? cotistas : null,
+        dy: dyTxt === "" ? null : num(dyTxt),
+        taxaAdm: taxaAdm !== null && Number.isFinite(taxaAdm) && taxaAdm >= 0 ? taxaAdm : null,
+      });
     porCnpj.set(cnpj, meses);
   }
 
@@ -141,6 +163,7 @@ export function extrairInforme(
   for (const [ticker, e] of escolhido) {
     const meses = [...porCnpj.get(e.cnpj)!.entries()].sort(([a], [b]) => a.localeCompare(b));
     const [dataRef, ultimo] = meses[meses.length - 1];
+    const cad = isinPorCnpj.get(e.cnpj);
     vps.push({
       ticker,
       cnpj: e.cnpj,
@@ -150,8 +173,12 @@ export function extrairInforme(
       patrimonio: ultimo.pl,
       cotistas: ultimo.cotistas,
       historicoVP: meses.map(([mes, m]) => ({ mes, vp: m.vp })),
-      segmento: isinPorCnpj.get(e.cnpj)?.segmento ?? "",
+      segmento: cad?.segmento ?? "",
       composicao: composicaoPorCnpj.get(e.cnpj)?.c ?? null,
+      inicio: cad?.inicio || null,
+      gestao: cad?.gestao || null,
+      administrador: cad?.administrador || null,
+      taxaAdmAno: taxaAnual(meses.map(([, m]) => m.taxaAdm)),
     });
     for (const [i, [data, m]] of meses.entries()) {
       if (m.dy === null || !Number.isFinite(m.dy)) continue;
@@ -162,6 +189,14 @@ export function extrairInforme(
     }
   }
   return { vps, proventos };
+}
+
+/** Taxa de administração anual (% do patrimônio) a partir dos percentuais mensais dos últimos 12 informes. */
+function taxaAnual(mensais: (number | null)[]): number | null {
+  const ultimos = mensais.slice(-12).filter((v): v is number => v !== null);
+  if (ultimos.length < 3) return null;
+  const media = ultimos.reduce((s, v) => s + v, 0) / ultimos.length;
+  return Math.round(media * 12 * 100 * 100) / 100;
 }
 
 /**

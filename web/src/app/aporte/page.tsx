@@ -1,5 +1,6 @@
 "use client";
 
+import { LinkFundo } from "@/components/Fundo";
 import { useMemo, useState } from "react";
 import { Filtros } from "@/components/Filtros";
 import { Aviso, Cartao, Indicador, Moldura } from "@/components/Moldura";
@@ -96,7 +97,7 @@ function Aporte() {
                 <tbody>
                   {plano.map((l) => (
                     <tr key={l.ticker}>
-                      <td className="font-medium">{l.ticker}</td>
+                      <td className="font-medium"><LinkFundo ticker={l.ticker} /></td>
                       <td className="text-texto-2">{l.setor}</td>
                       <td className="text-right">{l.cotas}</td>
                       <td className="text-right">{formatarBRL(l.preco)}</td>
