@@ -2,50 +2,42 @@
 
 Site para acompanhar uma carteira de fundos imobiliários e encontrar oportunidades de compra.
 
-- **Carteira:** patrimônio, resultado, renda mensal, yield on cost, número mágico, proventos por mês e diversificação por setor, com alertas de concentração.
-- **Recomendações:** diz o que comprar, observar ou evitar (e, na sua carteira, aumentar, manter ou revisar), com o motivo de cada indicação. Usa 6 critérios: renda contra o seu DY mínimo, preço (P/VP), regularidade dos proventos, preservação do patrimônio por cota em 12 meses, porte e número de cotistas (dados da CVM) e concentração da sua carteira por fundo e por setor. Você ajusta o DY mínimo e os limites de concentração.
-- **Radar:** triagem de FIIs por P/VP, DY, regularidade dos proventos e preço, com um score de 0 a 100 e alertas (P/VP muito baixo, proventos caindo, distribuição extraordinária).
+- **Carteira:** patrimônio, resultado, renda mensal, yield on cost, número mágico, proventos por mês e diversificação por setor, com alertas de concentração. Fica salva **só no seu navegador**: não há conta nem login. Use "Exportar CSV" como backup ou para levar a outro aparelho.
+- **Recomendações:** diz o que comprar, observar ou evitar (e, na sua carteira, aumentar, manter ou revisar), com o motivo de cada indicação. Analisa todos os FIIs da bolsa com informe na CVM usando 6 critérios: renda contra o seu DY mínimo, preço (P/VP), regularidade dos proventos, preservação do patrimônio por cota em 12 meses, porte e número de cotistas, e concentração da sua carteira por fundo e por setor. Você ajusta o DY mínimo e os limites de concentração.
+- **Radar:** triagem de todos os FIIs por P/VP, DY, regularidade, patrimônio e preço, com um score de 0 a 100 e alertas.
 - **Simulador de aporte:** divide um valor em cotas inteiras entre os melhores fundos, priorizando setores com pouco peso na carteira.
-- **Base de fundos:** VP por cota de ~590 FIIs, lido automaticamente do informe mensal da CVM.
+- **Base de fundos:** os ~375 FIIs e Fiagros negociados na bolsa, com cotação, VP, P/VP, patrimônio e cotistas.
 
 > Triagem matemática, não recomendação de investimento. Leia sempre o relatório gerencial do fundo.
 
 ## Como funciona
 
+Não há banco de dados, servidor nem chaves de API.
+
 | Parte | Onde | O quê |
 |---|---|---|
 | Site | `web/` (Next.js 16, exportado como site estático) | Publicado no GitHub Pages pelo workflow `Publicar site` |
-| Banco e login | Supabase (`supabase/migrations/`) | Carteira protegida por usuário (RLS); fundos, cotações e proventos só leitura |
-| VP e proventos | workflow `Atualizar dados` (segunda, 06h) | Informe mensal da CVM (dados abertos). Provento estimado = DY do mês × VP |
-| Cotações | workflow `Atualizar dados` (dias úteis, 18h30) | Fechamento pela API brapi.dev (Yahoo como reserva) |
+| Dados de mercado | `web/public/dados/mercado.json`, gerado por `npm run gerar-dados` | Cotações do último pregão (lista pública da brapi.dev) + informe mensal da CVM (VP, proventos estimados = DY do mês × VP, patrimônio, cotistas) |
+| Atualização | workflow `Publicar site` | Dias úteis às 18h30 (Brasília), a cada push na `main` ou manual. Se uma fonte falhar, o site anterior continua no ar |
+| Sua carteira e critérios | `localStorage` do navegador | Nada sai do seu aparelho |
 
-Os dados de mercado ficam no banco: o site não consulta fontes externas a cada visita.
+Setores com * são estimados pela composição da carteira do fundo (CRI, imóveis ou cotas de outros FIIs); os fundos mais conhecidos têm o setor conferido em `web/src/lib/setores.ts`.
 
 ## Publicação (uma vez)
 
 1. **Pages:** Settings > Pages > Build and deployment > Source: **GitHub Actions**.
-2. **Secrets:** Settings > Secrets and variables > Actions > New repository secret:
-   - `SUPABASE_SECRET_KEY`: Supabase > Project Settings > API Keys > Secret key.
-   - `BRAPI_API_KEY`: chave grátis em brapi.dev/dashboard (opcional; sem ela o job tenta o Yahoo).
-3. **Login:** Supabase > Authentication > URL Configuration > Site URL = endereço do site no Pages
-   (ex.: `https://oliverm160.github.io/monitor-fiis-v2/`).
-4. Faça merge na `main`. O site é publicado sozinho. Depois rode **Actions > Atualizar dados > Run workflow** (tudo).
-5. Crie sua conta no site e, em seguida, desative novos cadastros: Supabase > Authentication > Sign In / Providers > desligue **Allow new users to sign up**.
+2. Faça merge na `main`. O site é publicado sozinho em `https://oliverm160.github.io/monitor-fiis-v2/`.
+
+O GitHub desliga workflows agendados de repositórios sem nenhuma atividade por 60 dias. Se a data "Dados de…" no topo do site parar de mudar, reative em Actions > Publicar site.
 
 ## Desenvolvimento
 
 ```bash
-cd web && npm install && npm run dev
+cd web && npm install && npm run gerar-dados && npm run dev
 ```
 
 ```bash
 cd web && npm test
-```
-
-Para rodar um job de dados localmente, preencha `web/.env.local` (veja `web/.env.example`) e:
-
-```bash
-cd web && npm run sincronizar -- cvm
 ```
 
 ## Versão anterior (Streamlit)

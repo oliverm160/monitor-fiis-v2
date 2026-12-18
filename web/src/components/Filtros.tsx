@@ -7,10 +7,19 @@ type F = ReturnType<typeof useFiltrosRadar>;
 
 export function Filtros({ f, setores }: { f: F; setores: string[] }) {
   return (
-    <div className="grid gap-4 rounded-xl border border-borda bg-superficie p-5 sm:grid-cols-2 lg:grid-cols-5">
+    <div className="grid gap-4 rounded-xl border border-borda bg-superficie p-5 sm:grid-cols-2 lg:grid-cols-3">
       <Faixa rotulo="P/VP máximo" valor={f.pvpMax.toFixed(2).replace(".", ",")} min={0.7} max={1.2} passo={0.01} atual={f.pvpMax} muda={f.setPvpMax} />
       <Faixa rotulo="DY 12m mínimo" valor={`${f.dyMin.toFixed(1).replace(".", ",")}%`} min={0} max={16} passo={0.5} atual={f.dyMin} muda={f.setDyMin} />
       <Faixa rotulo="Meses com provento" valor={`${f.mesesMin} de 12`} min={0} max={12} passo={1} atual={f.mesesMin} muda={f.setMesesMin} />
+      <Faixa
+        rotulo="Patrimônio mínimo"
+        valor={f.patrimonioMin >= 1000 ? `R$ ${(f.patrimonioMin / 1000).toLocaleString("pt-BR")} bi` : `R$ ${f.patrimonioMin} mi`}
+        min={0}
+        max={3000}
+        passo={100}
+        atual={f.patrimonioMin}
+        muda={f.setPatrimonioMin}
+      />
       <Faixa rotulo="Cota até" valor={formatarBRL(f.precoMax)} min={5} max={500} passo={5} atual={f.precoMax} muda={f.setPrecoMax} />
       <label className="text-sm">
         <span className="mb-1 block font-medium">Setor</span>

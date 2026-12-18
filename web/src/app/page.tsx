@@ -4,23 +4,25 @@ import { useMemo, useState, type FormEvent } from "react";
 import { BarrasHorizontais, BarrasMensais, type Mes } from "@/components/Graficos";
 import { Aviso, Cartao, Indicador, Moldura } from "@/components/Moldura";
 import { formatarBRL, formatarPct } from "@/lib/analise";
-import { montarCarteira, pesoPorSetor, useCarteira, useFundos, useMercado, type LinhaCarteira } from "@/lib/dados";
+import { montarCarteira, pesoPorSetor, useCarteira, useMercado, type LinhaCarteira } from "@/lib/dados";
 
 export default function PaginaCarteira() {
   return (
-    <Moldura titulo="Minha carteira" subtitulo="Cotação do fechamento do último pregão. Proventos dos últimos 12 informes mensais entregues à CVM.">
+    <Moldura
+      titulo="Minha carteira"
+      subtitulo="Fica salva só neste navegador. Use “Exportar CSV” como backup ou para levar a outro aparelho."
+    >
       <Carteira />
     </Moldura>
   );
 }
 
 function Carteira() {
-  const { posicoes, carregando, erro, salvar, remover } = useCarteira();
-  const fundos = useFundos();
-  const { cotacoes, carregando: carregandoMercado } = useMercado(posicoes.map((p) => p.ticker));
+  const { posicoes, carregando, salvar, remover } = useCarteira();
+  const { porTicker, carregando: carregandoMercado, erro } = useMercado();
   const [editando, setEditando] = useState<LinhaCarteira | null>(null);
 
-  const linhas = useMemo(() => montarCarteira(posicoes, fundos, cotacoes), [posicoes, fundos, cotacoes]);
+  const linhas = useMemo(() => montarCarteira(posicoes, porTicker), [posicoes, porTicker]);
   const totais = useMemo(() => {
     const investido = linhas.reduce((s, l) => s + l.investido, 0);
     const saldo = linhas.reduce((s, l) => s + l.saldo, 0);
@@ -38,12 +40,13 @@ function Carteira() {
     alertas.push(`${maior.ticker} representa ${formatarPct((maior.saldo / totais.saldo) * 100, 0)} da carteira.`);
   if (linhas.length > 0 && linhas.length < 5) alertas.push("Com menos de 5 FIIs, um único fundo pesa muito na sua renda.");
   const semCotacao = carregandoMercado ? [] : linhas.filter((l) => l.semCotacao).map((l) => l.ticker);
-  if (semCotacao.length) alertas.push(
-      `Sem cotação ainda para ${semCotacao.join(", ")}: usando o preço médio. A cotação chega na próxima atualização (dias úteis, 18h30). Se não chegar, confira o código.`,
+  if (semCotacao.length)
+    alertas.push(
+      `Sem cotação para ${semCotacao.join(", ")}: usando o preço médio. Confira o código; fundos que deixaram a bolsa (incorporados ou encerrados) não têm cotação.`,
     );
+  if (erro) alertas.push(`Não foi possível carregar as cotações (${erro}). Recarregue a página.`);
 
   if (carregando) return <p className="text-sm text-texto-2">Carregando carteira…</p>;
-  if (erro) return <Aviso>Não foi possível carregar a carteira: {erro}</Aviso>;
 
   return (
     <div className="space-y-6">
@@ -111,7 +114,7 @@ function Carteira() {
                 </thead>
                 <tbody>
                   {linhas.map((l) => (
-                    <tr key={l.id}>
+                    <tr key={l.ticker}>
                       <td className="font-medium">{l.ticker}</td>
                       <td className="text-texto-2">{l.setor}</td>
                       <td className="text-right">{l.cotas}</td>
@@ -146,7 +149,7 @@ function Carteira() {
 
           <Cartao titulo={editando ? `Editar ${editando.ticker}` : "Adicionar ou atualizar FII"}>
             <FormPosicao
-              key={editando?.id ?? "novo"}
+              key={editando?.ticker ?? "novo"}
               inicial={editando ?? undefined}
               onSalvar={async (t, q, pm) => {
                 await salvar(t, q, pm);
@@ -156,7 +159,7 @@ function Carteira() {
                 editando
                   ? async () => {
                       if (confirm(`Remover ${editando.ticker} da carteira?`)) {
-                        await remover(editando.id);
+                        await remover(editando.ticker);
                         setEditando(null);
                       }
                     }

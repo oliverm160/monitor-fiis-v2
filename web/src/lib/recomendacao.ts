@@ -72,7 +72,8 @@ export function motivosDoFundo(f: DadosFundo, c: Criterios = CRITERIOS_PADRAO): 
 
   // 2. Preço
   if (f.pvp > 0) {
-    if (f.pvp < 0.65) add("grave", `P/VP de ${dec(f.pvp)}: desconto tão grande costuma indicar problema sério (vacância, calote ou dívida)`);
+    if (f.pvp < 0.3) add("grave", `Preço e valor patrimonial não batem (P/VP de ${dec(f.pvp)}): provável desdobramento de cotas recente ou fundo em crise. Confira antes`);
+    else if (f.pvp < 0.65) add("grave", `P/VP de ${dec(f.pvp)}: desconto tão grande costuma indicar problema sério (vacância, calote ou dívida)`);
     else if (f.pvp < 0.75) add("atencao", `P/VP de ${dec(f.pvp)}: desconto grande, leia o relatório gerencial antes`);
     else if (f.pvp < 0.95) add("positivo", `Negociado com desconto: P/VP de ${dec(f.pvp)}`);
     else if (f.pvp <= 1.05) add("positivo", `Preço justo: P/VP de ${dec(f.pvp)}`);
@@ -116,7 +117,6 @@ export function recomendar(f: DadosFundo, cart: ContextoCarteira, c: Criterios =
   const motivos = motivosDoFundo(f, c);
   const graves = motivos.filter((x) => x.tipo === "grave").length;
   const atencoes = motivos.filter((x) => x.tipo === "atencao").length;
-  const positivos = motivos.filter((x) => x.tipo === "positivo").length;
   // Para entrar como compra: paga pelo menos o seu mínimo e tem no máximo 1 ponto de atenção
   const rendaOk = Math.round(f.dy12m * 10) / 10 >= c.dyMinimo;
   const solido = rendaOk && atencoes <= 1;
@@ -134,7 +134,8 @@ export function recomendar(f: DadosFundo, cart: ContextoCarteira, c: Criterios =
     ajusteCarteira += 5;
   }
 
-  const bruta = Math.round(Math.min(Math.max(f.score + positivos * 1.5 - atencoes * 5 - graves * 20 + ajusteCarteira, 0), 100));
+  // O score já conta renda, preço e regularidade; aqui só descontam os alertas e entra a diversificação
+  const bruta = Math.round(Math.min(Math.max(f.score - atencoes * 8 - graves * 25 + ajusteCarteira, 0), 100));
 
   let acao: Acao;
   if (cart.naCarteira) {

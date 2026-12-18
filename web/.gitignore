@@ -40,3 +40,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# dados de mercado: gerados por "npm run gerar-dados" (no GitHub Actions, a cada publicação)
+/public/dados/

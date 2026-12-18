@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { useEffect, type ReactNode } from "react";
-import { supabase, useSessao } from "@/lib/dados";
+import { usePathname } from "next/navigation";
+import type { ReactNode } from "react";
+import { formatarDataHora, useMercado } from "@/lib/dados";
 
 const MENU = [
   { href: "/", rotulo: "Carteira" },
@@ -16,15 +16,10 @@ const MENU = [
 // Com trailingSlash, a rota chega como "/radar/"
 const ativo = (rota: string, href: string) => rota.replace(/\/$/, "") === href.replace(/\/$/, "");
 
-/** Moldura das páginas logadas: cabeçalho, menu e bloqueio para quem não entrou. */
+/** Moldura das páginas: cabeçalho, menu e data dos dados de mercado. */
 export function Moldura({ titulo, subtitulo, children }: { titulo: string; subtitulo?: string; children: ReactNode }) {
-  const sessao = useSessao();
-  const router = useRouter();
   const rota = usePathname();
-
-  useEffect(() => {
-    if (sessao === null) router.replace("/login");
-  }, [sessao, router]);
+  const { geradoEm } = useMercado();
 
   return (
     <div className="min-h-screen">
@@ -48,12 +43,9 @@ export function Moldura({ titulo, subtitulo, children }: { titulo: string; subti
               </Link>
             ))}
           </nav>
-          <button
-            onClick={() => supabase().auth.signOut()}
-            className="ml-auto text-sm text-texto-2 hover:text-texto"
-          >
-            Sair
-          </button>
+          <p className="ml-auto hidden text-xs whitespace-nowrap text-texto-2 md:block" title="Cotações do último pregão e informes da CVM">
+            {geradoEm ? `Dados de ${formatarDataHora(geradoEm)}` : ""}
+          </p>
         </div>
       </header>
       <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
@@ -61,18 +53,8 @@ export function Moldura({ titulo, subtitulo, children }: { titulo: string; subti
           <h1 className="text-2xl font-semibold tracking-tight">{titulo}</h1>
           {subtitulo && <p className="mt-1 text-sm text-texto-2">{subtitulo}</p>}
         </div>
-        {sessao ? children : <Esqueleto />}
+        {children}
       </main>
-    </div>
-  );
-}
-
-export function Esqueleto() {
-  return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" aria-busy>
-      {[0, 1, 2, 3].map((i) => (
-        <div key={i} className="h-24 animate-pulse rounded-xl border border-borda bg-superficie" />
-      ))}
     </div>
   );
 }

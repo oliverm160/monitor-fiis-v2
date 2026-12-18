@@ -11,7 +11,12 @@ export type VPFundo = {
   patrimonio: number; // patrimônio líquido (R$) no último informe
   cotistas: number | null; // total de cotistas no último informe
   historicoVP: { mes: string; vp: number }[]; // VP por cota em cada mês informado (AAAA-MM-DD)
+  segmento: string; // segmento declarado à CVM (pouco confiável sozinho)
+  composicao: Composicao | null; // onde o dinheiro do fundo está aplicado, no último informe
 };
+
+/** Valores (R$) aplicados em cada tipo de ativo. */
+export type Composicao = { papel: number; imoveis: number; fundos: number };
 
 /** Divide uma linha CSV com separador ";" respeitando aspas. */
 function dividirLinha(linha: string): string[] {
@@ -64,12 +69,38 @@ export type InformeCVM = { vps: VPFundo[]; proventos: ProventoCVM[] };
  * - o VP mais recente de cada fundo;
  * - o provento mensal estimado por cota = DY do mês x VP do mês (a CVM informa o DY em fração).
  */
-export function extrairInforme(geral: Record<string, string>[], complemento: Record<string, string>[]): InformeCVM {
-  const isinPorCnpj = new Map<string, { ticker: string; nome: string }>();
+export function extrairInforme(
+  geral: Record<string, string>[],
+  complemento: Record<string, string>[],
+  ativoPassivo: Record<string, string>[] = [],
+): InformeCVM {
+  const isinPorCnpj = new Map<string, { ticker: string; nome: string; segmento: string; data: string }>();
   for (const l of geral) {
     const ticker = tickerDoIsin(coluna(l, "Codigo_ISIN"));
     const cnpj = coluna(l, "CNPJ_Fundo_Classe", "CNPJ_Fundo");
-    if (ticker && cnpj) isinPorCnpj.set(cnpj, { ticker, nome: coluna(l, "Nome_Fundo_Classe", "Nome_Fundo") });
+    const data = coluna(l, "Data_Referencia");
+    const atual = isinPorCnpj.get(cnpj);
+    if (ticker && cnpj && (!atual || data >= atual.data))
+      isinPorCnpj.set(cnpj, { ticker, nome: coluna(l, "Nome_Fundo_Classe", "Nome_Fundo"), segmento: coluna(l, "Segmento_Atuacao"), data });
+  }
+
+  const composicaoPorCnpj = new Map<string, { data: string; versao: number; c: Composicao }>();
+  const soma = (l: Record<string, string>, cols: string[]) => cols.reduce((s, c) => s + (num(l[c] ?? "") || 0), 0);
+  for (const l of ativoPassivo) {
+    const cnpj = coluna(l, "CNPJ_Fundo_Classe", "CNPJ_Fundo");
+    const data = coluna(l, "Data_Referencia");
+    const versao = num(coluna(l, "Versao") || "1");
+    const atual = composicaoPorCnpj.get(cnpj);
+    if (!cnpj || (atual && (data < atual.data || (data === atual.data && versao <= atual.versao)))) continue;
+    composicaoPorCnpj.set(cnpj, {
+      data,
+      versao,
+      c: {
+        papel: soma(l, ["CRI", "CRI_CRA", "LCI", "LCI_LCA", "LIG", "Letras_Hipotecarias", "Debentures", "Notas_Promissorias"]),
+        imoveis: soma(l, ["Direitos_Bens_Imoveis", "Acoes_Sociedades_Atividades_FII", "Cotas_Sociedades_Atividades_FII"]),
+        fundos: soma(l, ["FII"]),
+      },
+    });
   }
 
   // Por CNPJ e mês, fica a maior versão do informe (reenvios corrigem os anteriores)
@@ -119,6 +150,8 @@ export function extrairInforme(geral: Record<string, string>[], complemento: Rec
       patrimonio: ultimo.pl,
       cotistas: ultimo.cotistas,
       historicoVP: meses.map(([mes, m]) => ({ mes, vp: m.vp })),
+      segmento: isinPorCnpj.get(e.cnpj)?.segmento ?? "",
+      composicao: composicaoPorCnpj.get(e.cnpj)?.c ?? null,
     });
     for (const [i, [data, m]] of meses.entries()) {
       if (m.dy === null || !Number.isFinite(m.dy)) continue;
@@ -166,5 +199,20 @@ export async function baixarInformeCVM(ano = new Date().getFullYear()): Promise<
     if (!nome) throw new Error(`Arquivo "${parte}" não encontrado no zip da CVM`);
     return lerCsv(latin1.decode(arquivos[nome]));
   };
-  return extrairInforme(achar("_geral_"), achar("_complemento_"));
+  return extrairInforme(achar("_geral_"), achar("_complemento_"), achar("_ativo_passivo_"));
+}
+
+/** Junta dois anos de informes, ficando com o VP mais novo de cada fundo e o histórico de VP dos dois anos. */
+export function juntarInformes(a: InformeCVM, b: InformeCVM): InformeCVM {
+  const vps = new Map(a.vps.map((v) => [v.ticker, v]));
+  for (const v of b.vps) {
+    const atual = vps.get(v.ticker);
+    const historico = new Map([...(atual?.historicoVP ?? []), ...v.historicoVP].map((h) => [h.mes, h]));
+    const historicoVP = [...historico.values()].sort((x, y) => x.mes.localeCompare(y.mes));
+    if (!atual || v.dataRef > atual.dataRef) vps.set(v.ticker, { ...v, historicoVP });
+    else vps.set(v.ticker, { ...atual, historicoVP });
+  }
+  const prov = new Map(a.proventos.map((p) => [`${p.ticker}|${p.mes}`, p]));
+  for (const p of b.proventos) prov.set(`${p.ticker}|${p.mes}`, p);
+  return { vps: [...vps.values()], proventos: [...prov.values()] };
 }

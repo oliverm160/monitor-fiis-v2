@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { Filtros } from "@/components/Filtros";
 import { Aviso, Cartao, Indicador, Moldura } from "@/components/Moldura";
 import { formatarBRL, sugerirAporte } from "@/lib/analise";
-import { montarCarteira, montarRadar, pesoPorSetor, useCarteira, useFiltrosRadar, useFundos, useMercado } from "@/lib/dados";
+import { montarCarteira, montarRadar, pesoPorSetor, useCarteira, useFiltrosRadar, useMercado } from "@/lib/dados";
 
 export default function PaginaAporte() {
   return (
@@ -18,22 +18,17 @@ export default function PaginaAporte() {
 }
 
 function Aporte() {
-  const fundos = useFundos();
+  const { fundos, porTicker, carregando } = useMercado();
   const { posicoes } = useCarteira();
-  const tickers = useMemo(
-    () => [...fundos.filter((f) => f.in_radar).map((f) => f.ticker), ...posicoes.map((p) => p.ticker)],
-    [fundos, posicoes],
-  );
-  const { cotacoes, carregando } = useMercado(tickers);
   const f = useFiltrosRadar();
   const [valor, setValor] = useState("1000");
   const [teto, setTeto] = useState(40);
   const [maxFundos, setMaxFundos] = useState(5);
 
-  const radar = useMemo(() => montarRadar(fundos.filter((x) => x.in_radar), cotacoes), [fundos, cotacoes]);
+  const radar = useMemo(() => montarRadar(fundos), [fundos]);
   const pesos = useMemo(
-    () => Object.fromEntries(pesoPorSetor(montarCarteira(posicoes, fundos, cotacoes)).map((s) => [s.setor, s.pct])),
-    [posicoes, fundos, cotacoes],
+    () => Object.fromEntries(pesoPorSetor(montarCarteira(posicoes, porTicker)).map((s) => [s.setor, s.pct])),
+    [posicoes, porTicker],
   );
   const v = Number(valor.replace(/\./g, "").replace(",", ".")) || 0;
   const plano = useMemo(
@@ -75,7 +70,7 @@ function Aporte() {
       <Filtros f={f} setores={[...new Set(radar.map((r) => r.setor))].sort()} />
 
       {carregando ? (
-        <p className="text-sm text-texto-2">Buscando cotações…</p>
+        <p className="text-sm text-texto-2">Carregando os fundos…</p>
       ) : plano.length === 0 ? (
         <Aviso>Nenhum fundo cabe nesse valor com os filtros atuais.</Aviso>
       ) : (

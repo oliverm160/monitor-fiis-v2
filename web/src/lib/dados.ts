@@ -1,171 +1,109 @@
 "use client";
 
-import { createClient, type Session, type SupabaseClient } from "@supabase/supabase-js";
+// Dados do site, sem servidor nem banco:
+// - mercado: arquivo estático public/dados/mercado.json, gerado pelo GitHub Actions;
+// - carteira e preferências: salvas no próprio navegador (localStorage).
 import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  alertasFundo,
-  calcularScore,
-  metricasProventos,
-  numeroMagico,
-} from "./analise";
-import type { Provento } from "./analise";
+import { alertasFundo, calcularScore, metricasProventos, numeroMagico, type Provento } from "./analise";
+import type { FundoMercado, Mercado } from "./mercado";
 
-/** Dados de mercado de um fundo, já gravados no banco pelos jobs do servidor. */
-export type Cotacao = { ticker: string; preco: number | null; precoEm: string | null; proventos: Provento[] };
+export type { FundoMercado } from "./mercado";
 
-let cliente: SupabaseClient | null = null;
-export function supabase(): SupabaseClient {
-  if (!cliente) {
-    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const chave = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-    if (!url || !chave) throw new Error("Configure NEXT_PUBLIC_SUPABASE_URL e NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY");
-    cliente = createClient(url, chave);
-  }
-  return cliente;
+const BASE = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+
+// ---------- Mercado ----------
+
+let pedido: Promise<Mercado> | null = null;
+function carregarMercado(): Promise<Mercado> {
+  pedido ??= fetch(`${BASE}/dados/mercado.json`, { cache: "no-cache" }).then((r) => {
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return r.json() as Promise<Mercado>;
+  });
+  pedido.catch(() => (pedido = null)); // permite tentar de novo
+  return pedido;
 }
 
-export type Posicao = { id: number; ticker: string; quantity: number; avg_price: number };
-export type Fundo = {
-  ticker: string;
-  name: string | null;
-  sector: string;
-  vp_per_share: number | null;
-  vp_ref_date: string | null;
-  in_radar: boolean;
-  net_worth: number | null;
-  shareholders: number | null;
-  vp_12m_ago: number | null;
-};
-
-export function useSessao() {
-  const [sessao, setSessao] = useState<Session | null | undefined>(undefined);
+export function useMercado() {
+  const [estado, setEstado] = useState<{ mercado: Mercado | null; erro: string | null }>({ mercado: null, erro: null });
   useEffect(() => {
-    const sb = supabase();
-    sb.auth.getSession().then(({ data }) => setSessao(data.session));
-    const { data } = sb.auth.onAuthStateChange((_e, s) => setSessao(s));
-    return () => data.subscription.unsubscribe();
-  }, []);
-  return sessao; // undefined = carregando
-}
-
-export function useCarteira() {
-  const [posicoes, setPosicoes] = useState<Posicao[]>([]);
-  const [carregando, setCarregando] = useState(true);
-  const [erro, setErro] = useState<string | null>(null);
-
-  const recarregar = useCallback(async () => {
-    const { data, error } = await supabase().from("holdings").select("id,ticker,quantity,avg_price").order("ticker");
-    if (error) setErro(error.message);
-    else setPosicoes((data ?? []).map((p) => ({ ...p, avg_price: Number(p.avg_price) })));
-    setCarregando(false);
-  }, []);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- carga inicial vinda do Supabase
-    void recarregar();
-  }, [recarregar]);
-
-  const salvar = useCallback(
-    async (ticker: string, quantity: number, avg_price: number) => {
-      const { error } = await supabase()
-        .from("holdings")
-        .upsert({ ticker, quantity, avg_price, updated_at: new Date().toISOString() }, { onConflict: "user_id,ticker" });
-      if (error) throw new Error(error.message);
-      await recarregar();
-    },
-    [recarregar],
-  );
-
-  const remover = useCallback(
-    async (id: number) => {
-      const { error } = await supabase().from("holdings").delete().eq("id", id);
-      if (error) throw new Error(error.message);
-      await recarregar();
-    },
-    [recarregar],
-  );
-
-  return { posicoes, carregando, erro, salvar, remover };
-}
-
-export function useFundos() {
-  const [fundos, setFundos] = useState<Fundo[]>([]);
-  useEffect(() => {
-    supabase()
-      .from("funds")
-      .select("ticker,name,sector,vp_per_share,vp_ref_date,in_radar,net_worth,shareholders,vp_12m_ago")
-      .then(({ data }) => {
-        const n = (v: unknown) => (v === null || v === undefined ? null : Number(v));
-        setFundos(
-          (data ?? []).map((f) => ({
-            ...f,
-            vp_per_share: n(f.vp_per_share),
-            net_worth: n(f.net_worth),
-            shareholders: n(f.shareholders),
-            vp_12m_ago: n(f.vp_12m_ago),
-          })),
-        );
-      });
-  }, []);
-  return fundos;
-}
-
-/**
- * Lê do banco a última cotação (job diário no GitHub Actions) e os proventos mensais (informe da CVM).
- * Um FII recém-adicionado ganha cotação na próxima execução do job.
- */
-export function useMercado(tickers: string[]) {
-  const chave = [...new Set(tickers)].sort().join(",");
-  const [estado, setEstado] = useState<{ chave: string; dados: Map<string, Cotacao> }>({ chave: "", dados: new Map() });
-  useEffect(() => {
-    if (!chave) return;
     let ativo = true;
-    const lista = chave.split(",");
-    const desde = new Date();
-    desde.setMonth(desde.getMonth() - 15);
-    const carregar = async () => {
-      const sb = supabase();
-      const [{ data: precos }, { data: divs }] = await Promise.all([
-        sb.from("quotes").select("ticker,price,updated_at").in("ticker", lista),
-        sb
-          .from("fund_dividends")
-          .select("ticker,ref_month,per_share")
-          .in("ticker", lista)
-          .gte("ref_month", desde.toISOString().slice(0, 10))
-          .limit(5000),
-      ]);
-      const mapa = new Map<string, Cotacao>(lista.map((t) => [t, { ticker: t, preco: null, precoEm: null, proventos: [] }]));
-      for (const p of precos ?? []) {
-        const c = mapa.get(p.ticker);
-        if (c) Object.assign(c, { preco: Number(p.price), precoEm: p.updated_at });
-      }
-      for (const d of divs ?? []) mapa.get(d.ticker)?.proventos.push({ data: d.ref_month, valor: Number(d.per_share) });
-      return mapa;
-    };
-    carregar().then((mapa) => {
-      if (ativo) setEstado({ chave, dados: mapa });
-    });
+    carregarMercado().then(
+      (mercado) => ativo && setEstado({ mercado, erro: null }),
+      (e: unknown) => ativo && setEstado({ mercado: null, erro: e instanceof Error ? e.message : "falha ao carregar" }),
+    );
     return () => {
       ativo = false;
     };
-  }, [chave]);
-  const carregando = chave !== "" && estado.chave !== chave;
-  return { cotacoes: estado.dados, carregando };
+  }, []);
+  const porTicker = useMemo(() => new Map((estado.mercado?.fundos ?? []).map((f) => [f.ticker, f])), [estado.mercado]);
+  return {
+    fundos: estado.mercado?.fundos ?? [],
+    porTicker,
+    geradoEm: estado.mercado?.geradoEm ?? null,
+    carregando: !estado.mercado && !estado.erro,
+    erro: estado.erro,
+  };
 }
 
+const proventosDe = (f?: FundoMercado): Provento[] => (f?.proventos ?? []).map(([data, valor]) => ({ data, valor }));
+
 /** Os proventos vêm do informe mensal, que chega com 1 a 2 meses de atraso: mede 12 meses a partir do último informe. */
-function referencia(c?: Cotacao): Date | undefined {
-  const ultimo = c?.proventos.map((p) => p.data).sort().at(-1);
+function referencia(f?: FundoMercado): Date | undefined {
+  const ultimo = f?.proventos.at(-1)?.[0];
   if (!ultimo) return undefined;
   const d = new Date(`${ultimo}T12:00:00Z`);
   d.setUTCDate(d.getUTCDate() + 20);
   return d;
 }
 
+// ---------- Preferências no navegador ----------
+
+/** Estado guardado no localStorage. Começa com o valor padrão e lê o salvo depois de montar (o site é estático). */
+export function useGuardado<T>(chave: string, padrao: T) {
+  const [valor, setValor] = useState<T>(padrao);
+  const [pronto, setPronto] = useState(false);
+  useEffect(() => {
+    try {
+      const salvo = localStorage.getItem(chave);
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- leitura do que está salvo no navegador
+      if (salvo !== null) setValor(JSON.parse(salvo) as T);
+    } catch {
+      /* valor inválido: fica o padrão */
+    }
+    setPronto(true);
+  }, [chave]);
+  const guardar = useCallback(
+    (novo: T | ((atual: T) => T)) =>
+      setValor((atual) => {
+        const v = typeof novo === "function" ? (novo as (a: T) => T)(atual) : novo;
+        localStorage.setItem(chave, JSON.stringify(v));
+        return v;
+      }),
+    [chave],
+  );
+  return [valor, guardar, pronto] as const;
+}
+
+// ---------- Carteira ----------
+
+export type Posicao = { ticker: string; cotas: number; precoMedio: number };
+
+export function useCarteira() {
+  const [posicoes, setPosicoes, pronto] = useGuardado<Posicao[]>("monitor-fiis:carteira", []);
+  const salvar = useCallback(
+    async (ticker: string, cotas: number, precoMedio: number) =>
+      setPosicoes((atual) =>
+        [...atual.filter((p) => p.ticker !== ticker), { ticker, cotas, precoMedio }].sort((a, b) => a.ticker.localeCompare(b.ticker)),
+      ),
+    [setPosicoes],
+  );
+  const remover = useCallback(async (ticker: string) => setPosicoes((atual) => atual.filter((p) => p.ticker !== ticker)), [setPosicoes]);
+  return { posicoes, carregando: !pronto, salvar, remover };
+}
+
 // ---------- Modelos calculados ----------
 
 export type LinhaCarteira = {
-  id: number;
   ticker: string;
   setor: string;
   cotas: number;
@@ -184,32 +122,30 @@ export type LinhaCarteira = {
   proventosPorMes: Record<string, number>;
 };
 
-export function montarCarteira(posicoes: Posicao[], fundos: Fundo[], cotacoes: Map<string, Cotacao>): LinhaCarteira[] {
-  const setorDe = new Map(fundos.map((f) => [f.ticker, f.sector]));
+export function montarCarteira(posicoes: Posicao[], porTicker: Map<string, FundoMercado>): LinhaCarteira[] {
   return posicoes.map((p) => {
-    const c = cotacoes.get(p.ticker);
-    const preco = c?.preco ?? p.avg_price;
-    const m = metricasProventos(c?.proventos ?? [], preco, referencia(c));
-    const investido = p.quantity * p.avg_price;
-    const saldo = p.quantity * preco;
+    const f = porTicker.get(p.ticker);
+    const preco = f?.preco ?? p.precoMedio;
+    const m = metricasProventos(proventosDe(f), preco, referencia(f));
+    const investido = p.cotas * p.precoMedio;
+    const saldo = p.cotas * preco;
     const porMes: Record<string, number> = {};
-    for (const pv of m.ultimos12m) porMes[pv.data.slice(0, 7)] = (porMes[pv.data.slice(0, 7)] ?? 0) + pv.valor * p.quantity;
+    for (const pv of m.ultimos12m) porMes[pv.data.slice(0, 7)] = (porMes[pv.data.slice(0, 7)] ?? 0) + pv.valor * p.cotas;
     return {
-      id: p.id,
       ticker: p.ticker,
-      setor: setorDe.get(p.ticker) ?? "Outros",
-      cotas: p.quantity,
-      precoMedio: p.avg_price,
+      setor: f?.setor ?? "Outros",
+      cotas: p.cotas,
+      precoMedio: p.precoMedio,
       preco,
-      semCotacao: !c || c.preco === null,
+      semCotacao: !f,
       investido,
       saldo,
       lucro: saldo - investido,
       rentab: investido ? (saldo / investido - 1) * 100 : 0,
-      proventos12m: m.total12m * p.quantity,
-      rendaMensal: m.mediaMensal * p.quantity,
+      proventos12m: m.total12m * p.cotas,
+      rendaMensal: m.mediaMensal * p.cotas,
       dy12m: m.dy12m,
-      yoc: p.avg_price ? (m.total12m / p.avg_price) * 100 : 0,
+      yoc: p.precoMedio ? (m.total12m / p.precoMedio) * 100 : 0,
       numeroMagico: numeroMagico(preco, m.mediaMensal),
       proventosPorMes: porMes,
     };
@@ -218,8 +154,9 @@ export function montarCarteira(posicoes: Posicao[], fundos: Fundo[], cotacoes: M
 
 export type LinhaRadar = {
   ticker: string;
-  nome: string | null;
+  nome: string;
   setor: string;
+  setorEstimado: boolean;
   preco: number;
   vp: number | null;
   vpData: string | null;
@@ -232,48 +169,48 @@ export type LinhaRadar = {
   extraordinario: boolean;
   patrimonio: number | null;
   cotistas: number | null;
+  volume: number | null;
   vpVar12m: number | null;
   informeAtrasado: boolean;
   score: number;
   alertas: string[];
 };
 
-export function montarRadar(fundos: Fundo[], cotacoes: Map<string, Cotacao>): LinhaRadar[] {
-  const hoje = Date.now();
-  const linhas: LinhaRadar[] = [];
-  for (const f of fundos) {
-    const c = cotacoes.get(f.ticker);
-    if (!c || c.preco === null) continue;
-    const m = metricasProventos(c.proventos, c.preco, referencia(c));
-    const vp = f.vp_per_share && f.vp_per_share > 0 ? f.vp_per_share : null;
-    const pvp = vp ? c.preco / vp : 0;
-    const alertas = alertasFundo(pvp, m.mesesPagos, m.tendenciaPct, m.dy12m, m.extraordinario);
-    const informeAtrasado = !!vp && !!f.vp_ref_date && hoje - new Date(f.vp_ref_date).getTime() > 110 * 86_400_000;
-    if (!vp) alertas.push("Sem VP da CVM ainda");
-    else if (informeAtrasado) alertas.push("Informe da CVM atrasado");
-    linhas.push({
-      ticker: f.ticker,
-      nome: f.name,
-      setor: f.sector,
-      preco: c.preco,
-      vp,
-      vpData: f.vp_ref_date,
-      pvp,
-      dy12m: m.dy12m,
-      mediaMensal: m.mediaMensal,
-      mesesPagos: m.mesesPagos,
-      tendencia: m.tendenciaPct,
-      cv: m.cv,
-      extraordinario: m.extraordinario,
-      patrimonio: f.net_worth,
-      cotistas: f.shareholders,
-      vpVar12m: vp && f.vp_12m_ago ? (vp / f.vp_12m_ago - 1) * 100 : null,
-      informeAtrasado,
-      score: calcularScore(m.dy12m, pvp, m.mesesPagos, m.tendenciaPct, m.cv),
-      alertas,
-    });
-  }
-  return linhas.sort((a, b) => b.score - a.score);
+export function montarRadar(fundos: FundoMercado[], hoje = Date.now()): LinhaRadar[] {
+  return fundos
+    .map((f) => {
+      const m = metricasProventos(proventosDe(f), f.preco, referencia(f));
+      const vp = f.vp && f.vp > 0 ? f.vp : null;
+      const pvp = vp ? f.preco / vp : 0;
+      const informeAtrasado = !!vp && !!f.vpData && hoje - new Date(f.vpData).getTime() > 110 * 86_400_000;
+      const alertas = alertasFundo(pvp, m.mesesPagos, m.tendenciaPct, m.dy12m, m.extraordinario);
+      if (!vp) alertas.push("Sem dados da CVM");
+      else if (informeAtrasado) alertas.push("Informe da CVM atrasado");
+      return {
+        ticker: f.ticker,
+        nome: f.nome,
+        setor: f.setor,
+        setorEstimado: f.setorEstimado,
+        preco: f.preco,
+        vp,
+        vpData: f.vpData,
+        pvp,
+        dy12m: m.dy12m,
+        mediaMensal: m.mediaMensal,
+        mesesPagos: m.mesesPagos,
+        tendencia: m.tendenciaPct,
+        cv: m.cv,
+        extraordinario: m.extraordinario,
+        patrimonio: f.patrimonio,
+        cotistas: f.cotistas,
+        volume: f.volume,
+        vpVar12m: vp && f.vp12m ? (vp / f.vp12m - 1) * 100 : null,
+        informeAtrasado,
+        score: calcularScore(m.dy12m, pvp, m.mesesPagos, m.tendenciaPct, m.cv),
+        alertas,
+      };
+    })
+    .sort((a, b) => b.score - a.score);
 }
 
 export function pesoPorSetor(linhas: LinhaCarteira[]) {
@@ -291,6 +228,8 @@ export function useFiltrosRadar() {
   const [mesesMin, setMesesMin] = useState(11);
   const [precoMax, setPrecoMax] = useState(250);
   const [setor, setSetor] = useState("Todos");
+  // Com o mercado inteiro, fundos pequenos atrapalham a triagem: por padrão, a partir de R$ 500 milhões
+  const [patrimonioMin, setPatrimonioMin] = useState(500);
   const filtrar = useMemo(
     () => (l: LinhaRadar) =>
       l.pvp > 0 &&
@@ -298,8 +237,31 @@ export function useFiltrosRadar() {
       l.dy12m >= dyMin &&
       l.mesesPagos >= mesesMin &&
       l.preco <= precoMax &&
+      (l.patrimonio ?? 0) >= patrimonioMin * 1e6 &&
       (setor === "Todos" || l.setor === setor),
-    [pvpMax, dyMin, mesesMin, precoMax, setor],
+    [pvpMax, dyMin, mesesMin, precoMax, setor, patrimonioMin],
   );
-  return { pvpMax, setPvpMax, dyMin, setDyMin, mesesMin, setMesesMin, precoMax, setPrecoMax, setor, setSetor, filtrar };
+  return {
+    pvpMax,
+    setPvpMax,
+    dyMin,
+    setDyMin,
+    mesesMin,
+    setMesesMin,
+    precoMax,
+    setPrecoMax,
+    setor,
+    setSetor,
+    patrimonioMin,
+    setPatrimonioMin,
+    filtrar,
+  };
+}
+
+/** "18/12/2026 às 18:31", no horário de Brasília. */
+export function formatarDataHora(iso: string): string {
+  const d = new Date(iso);
+  const data = d.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
+  const hora = d.toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
+  return `${data} às ${hora}`;
 }

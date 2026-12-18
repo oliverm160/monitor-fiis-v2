@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { Filtros } from "@/components/Filtros";
 import { Aviso, Cartao, Moldura } from "@/components/Moldura";
 import { formatarBRL, formatarPct } from "@/lib/analise";
-import { montarRadar, useCarteira, useFiltrosRadar, useFundos, useMercado } from "@/lib/dados";
+import { montarRadar, useCarteira, useFiltrosRadar, useMercado } from "@/lib/dados";
 
 export default function PaginaRadar() {
   return (
@@ -15,12 +15,10 @@ export default function PaginaRadar() {
 }
 
 function Radar() {
-  const fundos = useFundos();
+  const { fundos, carregando, erro } = useMercado();
   const { posicoes } = useCarteira();
   const meus = useMemo(() => new Set(posicoes.map((p) => p.ticker)), [posicoes]);
-  const doRadar = useMemo(() => fundos.filter((f) => f.in_radar || meus.has(f.ticker)), [fundos, meus]);
-  const { cotacoes, carregando } = useMercado(doRadar.map((f) => f.ticker));
-  const radar = useMemo(() => montarRadar(doRadar, cotacoes), [doRadar, cotacoes]);
+  const radar = useMemo(() => montarRadar(fundos), [fundos]);
   const f = useFiltrosRadar();
   const filtrados = radar.filter(f.filtrar);
   const setores = [...new Set(radar.map((r) => r.setor))].sort();
@@ -28,10 +26,10 @@ function Radar() {
   return (
     <div className="space-y-6">
       <Filtros f={f} setores={setores} />
-      {carregando || fundos.length === 0 ? (
-        <p className="text-sm text-texto-2">Buscando cotações de {doRadar.length || "…"} fundos…</p>
-      ) : radar.length === 0 ? (
-        <Aviso>Não foi possível obter cotações agora. Tente de novo em alguns minutos.</Aviso>
+      {carregando ? (
+        <p className="text-sm text-texto-2">Carregando os fundos…</p>
+      ) : erro || radar.length === 0 ? (
+        <Aviso>Não foi possível carregar os dados de mercado. Recarregue a página.</Aviso>
       ) : filtrados.length === 0 ? (
         <Aviso>Nenhum fundo passou em todos os filtros. Afrouxe o P/VP, o DY ou os meses com provento.</Aviso>
       ) : (
@@ -67,7 +65,7 @@ function Radar() {
             ))}
           </div>
 
-          <Cartao titulo={`${filtrados.length} fundos encontrados`}>
+          <Cartao titulo={`${filtrados.length} de ${radar.length} fundos passaram nos filtros`}>
             <div className="-mx-5 overflow-x-auto">
               <table className="tabela num w-full text-sm">
                 <thead>
@@ -91,7 +89,10 @@ function Radar() {
                         {r.ticker}
                         {meus.has(r.ticker) && <span className="ml-1 text-texto-2" title="Na carteira">●</span>}
                       </td>
-                      <td className="text-texto-2">{r.setor}</td>
+                      <td className="text-texto-2" title={r.setorEstimado ? "Setor estimado pela composição da carteira do fundo" : undefined}>
+                        {r.setor}
+                        {r.setorEstimado && "*"}
+                      </td>
                       <td className="text-right font-medium">{r.score.toLocaleString("pt-BR")}</td>
                       <td className="text-right">{formatarBRL(r.preco)}</td>
                       <td className="text-right" title={r.vpData ? `Informe CVM de ${r.vpData}` : undefined}>
@@ -124,7 +125,7 @@ function Radar() {
           <li><strong>Estabilidade (15 pts)</strong>: perde pontos se os proventos variam muito ou caíram nos últimos 6 meses.</li>
         </ul>
         <p className="mt-3 text-texto-2">
-          O VP e os proventos vêm do informe mensal entregue pelo fundo à CVM (provento estimado = DY do mês × VP) e são atualizados toda semana. A cotação é a do fechamento do último pregão. Antes de investir, leia o relatório
+          Setores com * são estimados pela composição da carteira do fundo e podem estar errados. O VP e os proventos vêm do informe mensal entregue pelo fundo à CVM (provento estimado = DY do mês × VP) . A cotação é a do fechamento do último pregão (brapi.dev). Tudo é atualizado nos dias úteis às 18h30. Antes de investir, leia o relatório
           gerencial: vacância, inadimplência, qualidade dos devedores e alavancagem.
         </p>
       </details>

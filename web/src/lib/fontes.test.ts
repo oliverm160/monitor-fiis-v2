@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { extrairInforme, extrairVP, lerCsv, tickerDoIsin, vpHa12Meses } from "./cvm";
-import { interpretarBrapi } from "./cotacoes";
-import { juntarInformes } from "./sincronizar";
-import { interpretarChart } from "./yahoo";
+import { extrairInforme, extrairVP, juntarInformes, lerCsv, tickerDoIsin, vpHa12Meses } from "./cvm";
+import { interpretarListaBrapi, montarMercado } from "./mercado";
+import { classificarSetor } from "./setores";
 
 describe("CVM", () => {
   it("converte ISIN em ticker", () => {
@@ -56,33 +55,6 @@ describe("CVM", () => {
   });
 });
 
-describe("Yahoo", () => {
-  it("interpreta preço e proventos", () => {
-    const c = interpretarChart("HGLG11", {
-      chart: {
-        result: [
-          {
-            meta: { regularMarketPrice: 158.2 },
-            events: {
-              dividends: {
-                "1": { amount: 1.1, date: Date.UTC(2026, 10, 14) / 1000 },
-                "0": { amount: 1.1, date: Date.UTC(2026, 9, 14) / 1000 },
-              },
-            },
-          },
-        ],
-      },
-    });
-    expect(c.preco).toBe(158.2);
-    expect(c.proventos.map((p) => p.data)).toEqual(["2026-10-14", "2026-11-14"]);
-  });
-  it("trata ticker inexistente", () => {
-    const c = interpretarChart("XXXX11", { chart: { result: undefined, error: { description: "No data found" } } });
-    expect(c.preco).toBeNull();
-    expect(c.erro).toBe("No data found");
-  });
-});
-
 describe("proventos pelo informe da CVM", () => {
   const geral = lerCsv("CNPJ_Fundo_Classe;Nome_Fundo_Classe;Codigo_ISIN\nA;MAXI RENDA;BRMXRFCTF008\n");
   const comp = lerCsv(
@@ -130,11 +102,79 @@ describe("proventos pelo informe da CVM", () => {
   });
 });
 
-describe("brapi", () => {
-  it("lê a cotação", () => {
-    expect(interpretarBrapi("MXRF11", { results: [{ symbol: "MXRF11", regularMarketPrice: 9.42 }] }).preco).toBe(9.42);
+describe("cotações da brapi (lista pública, sem chave)", () => {
+  const json = {
+    stocks: [
+      { stock: "MXRF11", name: "MAXI RENDA", close: 8.45, volume: 1_000_000, subType: "fii" },
+      { stock: "VGIA11", name: "VALORA AGRO", close: 7.68, volume: 100, subType: "fi-agro" },
+      { stock: "BOVA11", name: "ISHARES", close: 162.3, volume: 10, subType: "etf" },
+      { stock: "XXXX11", name: "SEM PREÇO", close: null, volume: null, subType: "fii" },
+      { stock: "PETR4", close: 30, subType: "stock" },
+    ],
+  };
+  it("fica só com FIIs e Fiagros que têm preço", () => {
+    const l = interpretarListaBrapi(json);
+    expect(l.map((c) => c.ticker)).toEqual(["MXRF11", "VGIA11"]);
+    expect(l[0]).toMatchObject({ preco: 8.45, volume: 8_450_000, tipo: "fii" });
   });
-  it("trata erro", () => {
-    expect(interpretarBrapi("MXRF11", { message: "Token inválido" })).toMatchObject({ preco: null, erro: "Token inválido" });
+  it("resposta vazia ou de erro vira lista vazia", () => {
+    expect(interpretarListaBrapi({})).toEqual([]);
+  });
+});
+
+describe("arquivo de mercado", () => {
+  const vp = {
+    ticker: "MXRF11",
+    cnpj: "A",
+    nome: "MAXI RENDA FII",
+    vpPorCota: 9.16,
+    dataRef: "2026-10-01",
+    patrimonio: 5e9,
+    cotistas: 1_600_000,
+    historicoVP: [
+      { mes: "2025-10-01", vp: 9.42 },
+      { mes: "2026-10-01", vp: 9.16 },
+    ],
+    segmento: "Logística",
+    composicao: { papel: 75, imoveis: 17, fundos: 14 },
+  };
+  const informe = {
+    vps: [vp],
+    proventos: [
+      { ticker: "MXRF11", mes: "2025-01-01", porCota: 0.1 }, // antigo demais: fica de fora
+      { ticker: "MXRF11", mes: "2026-10-01", porCota: 0.1 },
+      { ticker: "MXRF11", mes: "2026-09-01", porCota: 0.1 },
+    ],
+  };
+  const m = montarMercado(
+    informe,
+    [
+      { ticker: "MXRF11", nome: "x", preco: 8.45, volume: 1e7, tipo: "fii" },
+      { ticker: "VGIA11", nome: "VALORA", preco: 7.68, volume: null, tipo: "fi-agro" },
+    ],
+    new Date("2026-12-18T21:30:00Z"),
+  );
+  it("cruza a cotação com o informe da CVM", () => {
+    expect(m.fundos[0]).toMatchObject({ ticker: "MXRF11", nome: "MAXI RENDA FII", preco: 8.45, vp: 9.16, vp12m: 9.42, cotistas: 1_600_000 });
+    expect(m.fundos[0].proventos).toEqual([
+      ["2026-09-01", 0.1],
+      ["2026-10-01", 0.1],
+    ]);
+  });
+  it("fundo sem informe entra só com a cotação", () => {
+    expect(m.fundos[1]).toMatchObject({ ticker: "VGIA11", vp: null, setor: "Fiagro", proventos: [] });
+  });
+});
+
+describe("setores", () => {
+  it("usa o setor conferido dos fundos conhecidos", () => {
+    expect(classificarSetor("MXRF11", "Logística", null)).toEqual({ setor: "Papel (CRI)", estimado: false });
+  });
+  it("estima pela composição da carteira", () => {
+    expect(classificarSetor("AAAA11", "Outros", { papel: 90, imoveis: 0, fundos: 10 })).toEqual({ setor: "Papel (CRI)", estimado: true });
+    expect(classificarSetor("AAAA11", "Outros", { papel: 5, imoveis: 0, fundos: 95 }).setor).toBe("Fundo de Fundos");
+    expect(classificarSetor("AAAA11", "Shoppings", { papel: 2, imoveis: 130, fundos: 20 }).setor).toBe("Shoppings");
+    expect(classificarSetor("AAAA11", "Escritórios", { papel: 0, imoveis: 100, fundos: 0 }).setor).toBe("Lajes Corporativas");
+    expect(classificarSetor("AAAA11", "Multicategoria", { papel: 40, imoveis: 30, fundos: 30 }).setor).toBe("Híbrido");
   });
 });

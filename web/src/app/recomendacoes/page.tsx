@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Aviso, Cartao, Moldura } from "@/components/Moldura";
 import { formatarBRL, formatarPct } from "@/lib/analise";
-import { montarCarteira, montarRadar, pesoPorSetor, useCarteira, useFundos, useMercado, type LinhaRadar } from "@/lib/dados";
+import { montarCarteira, montarRadar, pesoPorSetor, useCarteira, useGuardado, useMercado, type LinhaRadar } from "@/lib/dados";
 import {
   CRITERIOS_PADRAO,
   melhoresParaAporte,
@@ -26,41 +26,26 @@ export default function PaginaRecomendacoes() {
   );
 }
 
-const CHAVE_CRITERIOS = "monitor-fiis:criterios";
-
 function useCriterios() {
-  const [criterios, setCriterios] = useState<Criterios>(CRITERIOS_PADRAO);
-  useEffect(() => {
-    try {
-      const salvo = localStorage.getItem(CHAVE_CRITERIOS);
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- preferência salva no navegador
-      if (salvo) setCriterios({ ...CRITERIOS_PADRAO, ...JSON.parse(salvo) });
-    } catch {
-      /* preferência inválida: fica o padrão */
-    }
-  }, []);
-  const mudar = (parcial: Partial<Criterios>) =>
-    setCriterios((atual) => {
-      const novo = { ...atual, ...parcial };
-      localStorage.setItem(CHAVE_CRITERIOS, JSON.stringify(novo));
-      return novo;
-    });
+  const [salvos, guardar] = useGuardado<Partial<Criterios>>("monitor-fiis:criterios", {});
+  const criterios: Criterios = { ...CRITERIOS_PADRAO, ...salvos };
+  const mudar = (parcial: Partial<Criterios>) => guardar((atual) => ({ ...atual, ...parcial }));
   return { criterios, mudar };
 }
 
 type Item = { rec: Recomendacao; linha: LinhaRadar; naCarteira: boolean; pesoFundo: number };
 
 function Recomendacoes() {
-  const fundos = useFundos();
+  const { fundos, porTicker: mercado, carregando, erro } = useMercado();
   const { posicoes, carregando: carregandoCarteira } = useCarteira();
   const { criterios, mudar } = useCriterios();
   const meus = useMemo(() => new Set(posicoes.map((p) => p.ticker)), [posicoes]);
-  const acompanhados = useMemo(() => fundos.filter((f) => f.in_radar || meus.has(f.ticker)), [fundos, meus]);
-  const { cotacoes, carregando } = useMercado(acompanhados.map((f) => f.ticker));
+  // Sem dados da CVM não há como avaliar: esses fundos ficam de fora (Fiagros, por exemplo)
+  const avaliaveis = useMemo(() => fundos.filter((f) => f.vp), [fundos]);
 
   const itens = useMemo<Item[]>(() => {
-    const radar = montarRadar(acompanhados, cotacoes);
-    const carteira = montarCarteira(posicoes, fundos, cotacoes);
+    const radar = montarRadar(avaliaveis);
+    const carteira = montarCarteira(posicoes, mercado);
     const total = carteira.reduce((s, l) => s + l.saldo, 0);
     const pesoFundo = new Map(carteira.map((l) => [l.ticker, total ? (l.saldo / total) * 100 : 0]));
     const pesoSetor = new Map(pesoPorSetor(carteira).map((s) => [s.setor, s.pct]));
@@ -80,7 +65,7 @@ function Recomendacoes() {
         return { rec, linha, naCarteira, pesoFundo: pesoFundo.get(linha.ticker) ?? 0 };
       })
       .sort((a, b) => b.rec.nota - a.rec.nota || b.linha.score - a.linha.score);
-  }, [acompanhados, cotacoes, posicoes, fundos, meus, criterios]);
+  }, [avaliaveis, posicoes, mercado, meus, criterios]);
 
   const porTicker = useMemo(() => new Map(itens.map((i) => [i.rec.ticker, i])), [itens]);
   const melhores = useMemo(() => melhoresParaAporte(itens.map((i) => i.rec)), [itens]);
@@ -90,20 +75,17 @@ function Recomendacoes() {
   const grupos: { acao: Acao; titulo: string; descricao: string }[] = [
     { acao: "Comprar", titulo: "Comprar", descricao: "Pagam pelo menos o seu DY mínimo, sem problema grave e com no máximo 1 ponto de atenção." },
     { acao: "Observar", titulo: "Observar", descricao: "Têm qualidades, mas pagam menos que o seu mínimo, têm pontos de atenção ou são de um setor que já pesa na sua carteira." },
-    { acao: "Evitar", titulo: "Evitar", descricao: "Têm pelo menos um problema grave ou nota baixa." },
+    { acao: "Evitar", titulo: "Evitar", descricao: "Têm pelo menos um problema grave ou nota baixa. Muitos são fundos pequenos." },
   ];
 
   return (
     <div className="space-y-6">
       <PainelCriterios criterios={criterios} mudar={mudar} />
 
-      {carregando || carregandoCarteira || fundos.length === 0 ? (
+      {carregando || carregandoCarteira ? (
         <p className="text-sm text-texto-2">Analisando os fundos…</p>
-      ) : itens.length === 0 ? (
-        <Aviso>
-          Ainda não há cotações no banco. Elas chegam na próxima atualização automática (dias úteis, 18h30) ou quando você rodar
-          “Atualizar dados” no GitHub Actions.
-        </Aviso>
+      ) : erro || itens.length === 0 ? (
+        <Aviso>Não foi possível carregar os dados de mercado. Recarregue a página.</Aviso>
       ) : (
         <>
           <Cartao
@@ -133,7 +115,7 @@ function Recomendacoes() {
           {(daCarteira.length > 0 || semDados.length > 0) && (
             <Cartao titulo="Sua carteira">
               {semDados.length > 0 && (
-                <p className="mb-3 text-sm text-texto-2">Sem dados suficientes para analisar: {semDados.join(", ")}.</p>
+                <p className="mb-3 text-sm text-texto-2">Sem dados suficientes para analisar (sem informe na CVM ou fora da bolsa): {semDados.join(", ")}.</p>
               )}
               <ul className="divide-y divide-borda">
                 {daCarteira.map((i) => (
@@ -149,11 +131,7 @@ function Recomendacoes() {
             return (
               <Cartao key={g.acao} titulo={`${g.titulo} (${lista.length})`}>
                 <p className="-mt-2 mb-3 text-sm text-texto-2">{g.descricao}</p>
-                <ul className="divide-y divide-borda">
-                  {lista.map((i) => (
-                    <LinhaFundo key={i.rec.ticker} item={i} />
-                  ))}
-                </ul>
+                <ListaRecolhida itens={lista} />
               </Cartao>
             );
           })}
@@ -190,12 +168,12 @@ function Recomendacoes() {
         </ol>
         <p className="mt-3 text-texto-2">
           Qualquer problema grave leva a <strong>Evitar</strong> (ou <strong>Revisar</strong>, se já está na carteira). Fora isso, a
-          nota parte do score do Radar e ganha ou perde pontos por cada critério. Para ser <strong>Comprar</strong> (ou{" "}
+          nota parte do score do Radar, perde pontos a cada alerta e ganha um pouco quando o fundo diversifica a sua carteira. Para ser <strong>Comprar</strong> (ou{" "}
           <strong>Aumentar</strong>) o fundo precisa de nota 65 ou mais, pagar pelo menos o seu DY mínimo e ter no máximo 1 ponto de
           atenção. Os demais ficam em <strong>Observar</strong> (ou <strong>Manter</strong>), com nota de no máximo 64.
         </p>
         <p className="mt-3 text-texto-2">
-          Os dados vêm do informe mensal que cada fundo entrega à CVM e da cotação do último pregão. Eles não mostram vacância,
+          Entram todos os FIIs da bolsa com informe na CVM. Setores com * são estimados pela composição da carteira do fundo. Os dados vêm do informe mensal que cada fundo entrega à CVM e da cotação do último pregão. Eles não mostram vacância,
           inadimplência nem a qualidade dos inquilinos e devedores: leia o relatório gerencial do fundo antes de comprar.
         </p>
       </details>
@@ -264,6 +242,7 @@ function CabecalhoFundo({ item, posicao }: { item: Item; posicao?: number }) {
         <p className="text-xs text-texto-2">
           {posicao ? `${posicao}º · ` : ""}
           {rec.setor}
+          {linha.setorEstimado && "*"}
           {item.naCarteira && ` · ${formatarPct(item.pesoFundo, 0)} da carteira`}
         </p>
         <SeloAcao acao={rec.acao} />
@@ -320,6 +299,7 @@ function LinhaFundo({ item }: { item: Item }) {
         <span className="num w-16 shrink-0 text-sm text-texto-2">Nota {rec.nota}</span>
         <span className="hidden min-w-0 flex-1 truncate text-sm text-texto-2 sm:block">
           {rec.setor}
+          {item.linha.setorEstimado && "*"}
           {principal ? ` · ${principal.texto}` : ""}
         </span>
         <span aria-hidden className="ml-auto text-texto-2">
@@ -333,5 +313,24 @@ function LinhaFundo({ item }: { item: Item }) {
         </div>
       )}
     </li>
+  );
+}
+
+function ListaRecolhida({ itens, inicial = 10 }: { itens: Item[]; inicial?: number }) {
+  const [todos, setTodos] = useState(false);
+  const visiveis = todos ? itens : itens.slice(0, inicial);
+  return (
+    <>
+      <ul className="divide-y divide-borda">
+        {visiveis.map((i) => (
+          <LinhaFundo key={i.rec.ticker} item={i} />
+        ))}
+      </ul>
+      {itens.length > inicial && (
+        <button onClick={() => setTodos(!todos)} className="mt-3 text-sm text-serie hover:underline">
+          {todos ? "Mostrar menos" : `Mostrar todos (${itens.length})`}
+        </button>
+      )}
+    </>
   );
 }
