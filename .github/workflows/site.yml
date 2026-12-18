@@ -1,0 +1,56 @@
+# Gera os dados de mercado e publica o site (web/) no GitHub Pages.
+# Roda a cada push na main, nos dias úteis às 18h30 (horário de Brasília) e quando você pedir.
+# Não precisa de banco de dados nem de chaves: a CVM e a lista de cotações da brapi.dev são públicas.
+name: Publicar site
+
+on:
+  push:
+    branches: [main]
+    paths: ["web/**", ".github/workflows/site.yml"]
+  schedule:
+    - cron: "30 21 * * 1-5" # 18h30 em Brasília, depois do fechamento da bolsa
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    env:
+      NEXT_PUBLIC_BASE_PATH: /${{ github.event.repository.name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm test
+      # Se a CVM ou a brapi falharem, o job para aqui e o site publicado antes continua no ar
+      - run: npm run gerar-dados
+      - run: npm run build
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web/out
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

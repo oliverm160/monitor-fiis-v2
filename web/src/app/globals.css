@@ -1,0 +1,76 @@
+@import "tailwindcss";
+
+/* Tokens de cor. Série de dados: azul validado (guia de visualização), com passo próprio no escuro. */
+:root {
+  color-scheme: light;
+  --fundo: #f6f7f9;
+  --superficie: #ffffff;
+  --borda: #e4e7ec;
+  --texto: #191919;
+  --texto-2: #5c6370;
+  --serie-1: #257de0;
+  --grade: #eceef2;
+  --bom: #0a7d1f;
+  --ruim: #c62f30;
+  --aviso-fundo: #fff7e6;
+  --aviso-texto: #7a4b00;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --fundo: #111214;
+    --superficie: #191919;
+    --borda: #2c2e33;
+    --texto: #efefef;
+    --texto-2: #9c9c9c;
+    --serie-1: #338ced;
+    --grade: #26282c;
+    --bom: #3cc755;
+    --ruim: #eb6263;
+    --aviso-fundo: #2e2410;
+    --aviso-texto: #f3c46b;
+  }
+}
+
+@theme inline {
+  --color-fundo: var(--fundo);
+  --color-superficie: var(--superficie);
+  --color-borda: var(--borda);
+  --color-texto: var(--texto);
+  --color-texto-2: var(--texto-2);
+  --color-serie: var(--serie-1);
+  --color-grade: var(--grade);
+  --color-bom: var(--bom);
+  --color-ruim: var(--ruim);
+  --color-aviso-fundo: var(--aviso-fundo);
+  --color-aviso-texto: var(--aviso-texto);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  background: var(--fundo);
+  color: var(--texto);
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+@layer components {
+  .campo {
+    @apply w-full rounded-lg border border-borda bg-superficie px-3 py-2 text-sm outline-none focus:border-serie focus:ring-2 focus:ring-serie/25;
+  }
+  .botao {
+    @apply rounded-lg bg-serie px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50;
+  }
+  .botao-sec {
+    @apply rounded-lg border border-borda px-3 py-1.5 text-sm hover:bg-fundo;
+  }
+  .tabela th {
+    @apply px-3 py-2 text-left text-xs font-medium whitespace-nowrap text-texto-2;
+  }
+  .tabela td {
+    @apply border-t border-grade px-3 py-2 whitespace-nowrap;
+  }
+}
