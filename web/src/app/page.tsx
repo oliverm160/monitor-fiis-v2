@@ -1,5 +1,6 @@
 "use client";
 
+import { CartaoBackup, ImportarDoLink } from "@/components/Backup";
 import { LinkFundo } from "@/components/Fundo";
 import { useMemo, useState, type FormEvent } from "react";
 import { BarrasHorizontais, BarrasMensais } from "@/components/Graficos";
@@ -11,7 +12,7 @@ export default function PaginaCarteira() {
   return (
     <Moldura
       titulo="Minha carteira"
-      subtitulo="Fica salva só neste navegador. Use “Exportar CSV” como backup ou para levar a outro aparelho."
+      subtitulo="Fica salva só neste navegador. Use “Backup e outros aparelhos”, no fim da página, para guardar ou levar ao celular."
     >
       <Carteira />
     </Moldura>
@@ -51,6 +52,7 @@ function Carteira() {
 
   return (
     <div className="space-y-6">
+      <ImportarDoLink />
       {linhas.length === 0 ? (
         <Cartao titulo="Comece adicionando seus FIIs">
           <p className="mb-4 text-sm text-texto-2">Informe o código, a quantidade de cotas e o preço médio pago.</p>
@@ -171,6 +173,7 @@ function Carteira() {
           </Cartao>
         </>
       )}
+      <CartaoBackup temCarteira={linhas.length > 0} />
     </div>
   );
 }
