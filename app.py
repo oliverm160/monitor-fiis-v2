@@ -1,25 +1,37 @@
+import json
+from datetime import date
+from pathlib import Path
+
+import pandas as pd
 import streamlit as st
 import yfinance as yf
-import pandas as pd
+
+from analise import (
+    alertas_fundo,
+    alocacao_por_setor,
+    calcular_score,
+    metricas_dividendos,
+    numero_magico,
+    sugerir_aporte,
+)
 
 st.set_page_config(page_title="Monitor de FIIs", page_icon="🏢", layout="wide")
-
 st.title("🏢 Monitor e Radar de Fundos Imobiliários")
 
-def formatar_brl(valor):
-    return f"R$ {valor:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+ARQ_CARTEIRA = Path(__file__).with_name("carteira.json")
+ARQ_FUNDOS = Path(__file__).with_name("fundos.json")
 
-# ==========================================
-# INICIALIZA A CARTEIRA PADRÃO NA MEMÓRIA
-# ==========================================
-if "carteira" not in st.session_state:
-    st.session_state.carteira = [
-        {"Ticker": "GGRC11", "Cotas": 2, "Preco_Medio": 8.80},
-        {"Ticker": "CPTS11", "Cotas": 15, "Preco_Medio": 8.40},
-    ]
+SETORES = ["Logística", "Papel (CRI)", "Shoppings", "Renda Urbana", "Lajes Corporativas",
+           "Fiagro", "Híbrido", "Fundo de Fundos", "Outros"]
 
-# Lista base de FIIs consolidados na B3 para o Radar analisar
-LISTA_RADAR_B3 = [
+CARTEIRA_PADRAO = [
+    {"Ticker": "GGRC11", "Cotas": 2, "Preco_Medio": 8.80},
+    {"Ticker": "CPTS11", "Cotas": 15, "Preco_Medio": 8.40},
+]
+
+# Valor patrimonial por cota (VP) — ATUALIZE pelo relatório gerencial / informe mensal.
+# A data indica quando o VP foi conferido; o app avisa quando estiver desatualizado.
+FUNDOS_PADRAO = [
     {"Ticker": "HGLG11", "Setor": "Logística", "VP_Cota": 156.50},
     {"Ticker": "BTLG11", "Setor": "Logística", "VP_Cota": 103.80},
     {"Ticker": "XPLG11", "Setor": "Logística", "VP_Cota": 109.20},
@@ -36,257 +48,373 @@ LISTA_RADAR_B3 = [
     {"Ticker": "HGRU11", "Setor": "Renda Urbana", "VP_Cota": 126.30},
     {"Ticker": "TRXF11", "Setor": "Renda Urbana", "VP_Cota": 104.70},
 ]
+for f in FUNDOS_PADRAO:
+    f.setdefault("Atualizado_em", "2026-12-01")
+
+
+def formatar_brl(valor):
+    return f"R$ {valor:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+# ==========================================
+# PERSISTÊNCIA (antes a carteira sumia ao recarregar a página)
+# ==========================================
+def ler_json(caminho: Path, padrao):
+    try:
+        return json.loads(caminho.read_text(encoding="utf-8"))
+    except (FileNotFoundError, json.JSONDecodeError):
+        return [dict(x) for x in padrao]
+
+
+def salvar_json(caminho: Path, dados):
+    try:
+        caminho.write_text(json.dumps(dados, ensure_ascii=False, indent=2), encoding="utf-8")
+    except OSError:
+        pass  # ambiente somente-leitura: use o backup em CSV da barra lateral
+
+
+if "carteira" not in st.session_state:
+    st.session_state.carteira = ler_json(ARQ_CARTEIRA, CARTEIRA_PADRAO)
+if "fundos" not in st.session_state:
+    st.session_state.fundos = ler_json(ARQ_FUNDOS, FUNDOS_PADRAO)
+
+
+def salvar_carteira():
+    salvar_json(ARQ_CARTEIRA, st.session_state.carteira)
+
+
+def info_fundo(ticker):
+    return next((f for f in st.session_state.fundos if f["Ticker"] == ticker), None)
+
 
 # ==========================================
 # BARRA LATERAL
 # ==========================================
 with st.sidebar:
     st.header("⚙️ Gerenciar Carteira")
-    
+
     with st.form("form_adicionar", clear_on_submit=True):
         st.subheader("➕ Adicionar ou Atualizar FII")
         novo_ticker = st.text_input("Código do FII (ex: MXRF11)").upper().strip()
         novas_cotas = st.number_input("Quantidade de Cotas", min_value=1, step=1, value=1)
         novo_pm = st.number_input("Preço Médio (R$)", min_value=0.01, step=0.01, format="%.2f", value=10.00)
-        submitted = st.form_submit_button("Salvar FII", use_container_width=True)
-        
+        novo_setor = st.selectbox("Setor (se o fundo não estiver no radar)", SETORES, index=len(SETORES) - 1)
+        submitted = st.form_submit_button("Salvar FII", width="stretch")
+
         if submitted and novo_ticker:
-            encontrado = False
-            for item in st.session_state.carteira:
-                if item["Ticker"] == novo_ticker:
-                    item["Cotas"] = int(novas_cotas)
-                    item["Preco_Medio"] = float(novo_pm)
-                    encontrado = True
-                    break
-            if not encontrado:
-                st.session_state.carteira.append({
-                    "Ticker": novo_ticker,
-                    "Cotas": int(novas_cotas),
-                    "Preco_Medio": float(novo_pm)
-                })
+            if not (len(novo_ticker) == 6 and novo_ticker.endswith("11")):
+                st.warning("Código incomum para FII (o padrão é XXXX11). Salvo mesmo assim.")
+            item = next((i for i in st.session_state.carteira if i["Ticker"] == novo_ticker), None)
+            if item:
+                item.update({"Cotas": int(novas_cotas), "Preco_Medio": float(novo_pm)})
+            else:
+                st.session_state.carteira.append(
+                    {"Ticker": novo_ticker, "Cotas": int(novas_cotas), "Preco_Medio": float(novo_pm)}
+                )
+            if info_fundo(novo_ticker) is None:
+                st.session_state.fundos.append(
+                    {"Ticker": novo_ticker, "Setor": novo_setor, "VP_Cota": 0.0, "Atualizado_em": ""}
+                )
+                salvar_json(ARQ_FUNDOS, st.session_state.fundos)
+            salvar_carteira()
             st.success(f"{novo_ticker} salvo!")
 
     if st.session_state.carteira:
         st.subheader("🗑️ Remover FII")
-        tickers_atuais = [item["Ticker"] for item in st.session_state.carteira]
-        fii_remover = st.selectbox("Selecione o fundo", tickers_atuais)
-        if st.button("Remover Fundo", use_container_width=True):
-            st.session_state.carteira = [
-                item for item in st.session_state.carteira if item["Ticker"] != fii_remover
-            ]
+        fii_remover = st.selectbox("Selecione o fundo", [i["Ticker"] for i in st.session_state.carteira])
+        if st.button("Remover Fundo", width="stretch"):
+            st.session_state.carteira = [i for i in st.session_state.carteira if i["Ticker"] != fii_remover]
+            salvar_carteira()
             st.rerun()
+
+    st.subheader("💾 Backup da Carteira")
+    st.download_button(
+        "Baixar carteira (CSV)",
+        pd.DataFrame(st.session_state.carteira).to_csv(index=False).encode("utf-8"),
+        file_name=f"carteira_fiis_{date.today()}.csv",
+        mime="text/csv",
+        width="stretch",
+    )
+    arquivo = st.file_uploader("Restaurar carteira (CSV)", type="csv")
+    if arquivo is not None and st.button("Importar CSV", width="stretch"):
+        try:
+            df_up = pd.read_csv(arquivo)
+            df_up = df_up[["Ticker", "Cotas", "Preco_Medio"]]
+            df_up["Ticker"] = df_up["Ticker"].astype(str).str.upper().str.strip()
+            st.session_state.carteira = df_up.to_dict("records")
+            salvar_carteira()
+            st.rerun()
+        except (KeyError, ValueError, pd.errors.ParserError):
+            st.error("CSV inválido. Use as colunas: Ticker, Cotas, Preco_Medio.")
 
     st.divider()
     st.header("🎯 Filtros do Radar")
-    pvp_maximo = st.slider("P/VP Máximo (Desconto)", 0.70, 1.15, 1.00, 0.01)
+    pvp_maximo = st.slider("P/VP Máximo", 0.70, 1.15, 1.00, 0.01)
     dy_minimo = st.slider("DY Mínimo 12m (%)", 6.0, 15.0, 9.5, 0.5)
+    meses_min = st.slider("Mín. de meses com provento (12m)", 0, 12, 11)
     preco_max_cota = st.number_input("Preço Máximo por Cota (R$)", min_value=5.0, max_value=500.0, value=250.0, step=5.0)
 
+
 # ==========================================
-# FUNÇÕES DE BUSCA DE DADOS
+# BUSCA DE DADOS (cache por ticker: adicionar 1 FII não rebaixa todos)
 # ==========================================
-@st.cache_data(ttl=3600)
-def carregar_dados_carteira(lista_fiis):
-    resumo = []
-    historico_dividendos = []
+@st.cache_data(ttl=3600, show_spinner=False)
+def buscar_fii(ticker: str):
+    """Retorna (preço atual, série de dividendos) ou (None, None) se falhar."""
+    try:
+        fii = yf.Ticker(f"{ticker}.SA")
+        hist = fii.history(period="5d")
+        preco = float(hist["Close"].iloc[-1]) if not hist.empty else None
+        return preco, fii.dividends
+    except Exception:
+        return None, None
 
-    for item in lista_fiis:
-        ticker_b3 = item["Ticker"].upper().strip()
-        ticker_yf = f"{ticker_b3}.SA"
-        cotas = item["Cotas"]
-        pm = item["Preco_Medio"]
 
-        try:
-            fii = yf.Ticker(ticker_yf)
-            hist_preco = fii.history(period="5d")
-            preco_atual = float(hist_preco["Close"].iloc[-1]) if not hist_preco.empty else pm
-            divs = fii.dividends
-        except Exception:
-            preco_atual = pm
-            divs = None
+def montar_carteira(carteira):
+    resumo, proventos, falhas = [], [], []
+    for item in carteira:
+        t, cotas, pm = item["Ticker"], int(item["Cotas"]), float(item["Preco_Medio"])
+        preco, divs = buscar_fii(t)
+        if preco is None:
+            falhas.append(t)
+            preco = pm  # sem cotação: usa o PM, mas avisa o usuário
+        m = metricas_dividendos(divs, preco)
+        for data, v in m["serie_12m"].items():
+            proventos.append({"Mês": data.strftime("%Y-%m"), "FII": t, "Provento Recebido (R$)": round(v * cotas, 2)})
 
-        ultimo_div = 0.0
-        dy_12m = 0.0
-
-        if divs is not None and not divs.empty:
-            divs.index = divs.index.tz_localize(None)
-            data_limite = pd.Timestamp.now() - pd.DateOffset(months=12)
-            divs_12m = divs[divs.index >= data_limite]
-
-            if not divs_12m.empty:
-                ultimo_div = float(divs_12m.iloc[-1])
-                total_div_12m = float(divs_12m.sum())
-                dy_12m = (total_div_12m / preco_atual) * 100 if preco_atual > 0 else 0.0
-
-                for data, valor_cota in divs_12m.items():
-                    historico_dividendos.append({
-                        "Mês": data.strftime("%Y-%m"),
-                        "FII": ticker_b3,
-                        "Provento Recebido (R$)": round(float(valor_cota) * cotas, 2)
-                    })
-
-        investido = cotas * pm
-        atual = cotas * preco_atual
-        lucro = atual - investido
-        rentabilidade = ((atual / investido) - 1) * 100 if investido > 0 else 0.0
-        renda_estimada_mes = cotas * ultimo_div
-
+        fundo = info_fundo(t) or {}
+        investido, atual = cotas * pm, cotas * preco
         resumo.append({
-            "FII": ticker_b3,
+            "FII": t,
+            "Setor": fundo.get("Setor", "Outros"),
             "Cotas": cotas,
             "Preço Médio (R$)": round(pm, 2),
-            "Preço Atual (R$)": round(preco_atual, 2),
+            "Preço Atual (R$)": round(preco, 2),
             "Total Investido (R$)": round(investido, 2),
             "Saldo Atual (R$)": round(atual, 2),
-            "Lucro/Prejuízo (R$)": round(lucro, 2),
-            "Rentabilidade (%)": round(rentabilidade, 2),
-            "Último Div./Cota (R$)": round(ultimo_div, 2),
-            "Renda Mensal Est. (R$)": round(renda_estimada_mes, 2),
-            "DY 12m (%)": round(dy_12m, 2),
+            "Lucro/Prejuízo (R$)": round(atual - investido, 2),
+            "Rentabilidade (%)": round((atual / investido - 1) * 100, 2) if investido else 0.0,
+            "Proventos 12m (R$)": round(m["total_12m"] * cotas, 2),
+            "Renda Mensal Média (R$)": round(m["media_mensal"] * cotas, 2),
+            "DY 12m (%)": round(m["dy_12m"], 2),
+            "Yield on Cost (%)": round(m["total_12m"] / pm * 100, 2) if pm else 0.0,
+            "Nº Mágico": numero_magico(preco, m["media_mensal"]),
+            "Falta p/ Nº Mágico": max(numero_magico(preco, m["media_mensal"]) - cotas, 0),
         })
+    return pd.DataFrame(resumo), pd.DataFrame(proventos), falhas
 
-    return pd.DataFrame(resumo), pd.DataFrame(historico_dividendos)
 
-@st.cache_data(ttl=3600)
-def analisar_radar_mercado(lista_radar):
-    oportunidades = []
-    data_limite = pd.Timestamp.now() - pd.DateOffset(months=12)
-
-    for ativo in lista_radar:
-        ticker = ativo["Ticker"]
-        setor = ativo["Setor"]
-        vp = ativo["VP_Cota"]
-        
-        try:
-            fii = yf.Ticker(f"{ticker}.SA")
-            hist = fii.history(period="5d")
-            if hist.empty:
-                continue
-            preco = float(hist["Close"].iloc[-1])
-            divs = fii.dividends
-            
-            dy_12m = 0.0
-            ultimo_div = 0.0
-            if divs is not None and not divs.empty:
-                divs.index = divs.index.tz_localize(None)
-                divs_12m = divs[divs.index >= data_limite]
-                if not divs_12m.empty:
-                    ultimo_div = float(divs_12m.iloc[-1])
-                    dy_12m = (float(divs_12m.sum()) / preco) * 100
-            
-            p_vp = preco / vp if vp > 0 else 0
-            
-            # Cálculo simples de pontuação (Score de Oportunidade)
-            # Quanto menor o P/VP e maior o DY, maior a nota
-            desconto_pct = (1 - p_vp) * 100
-            score = round(dy_12m + (desconto_pct * 0.5), 1)
-
-            oportunidades.append({
-                "FII": ticker,
-                "Setor": setor,
-                "Preço Atual (R$)": round(preco, 2),
-                "Valor Patrimonial (R$)": round(vp, 2),
-                "P/VP": round(p_vp, 2),
-                "Último Div. (R$)": round(ultimo_div, 2),
-                "DY 12m (%)": round(dy_12m, 2),
-                "Score": score
-            })
-        except Exception:
+def montar_radar(fundos):
+    linhas = []
+    hoje = pd.Timestamp.now()
+    for f in fundos:
+        preco, divs = buscar_fii(f["Ticker"])
+        if preco is None:
             continue
+        m = metricas_dividendos(divs, preco)
+        vp = float(f.get("VP_Cota") or 0)
+        p_vp = preco / vp if vp > 0 else 0.0
+        atualizado = pd.to_datetime(f.get("Atualizado_em") or None, errors="coerce")
+        vp_velho = pd.isna(atualizado) or (hoje - atualizado).days > 45
+        linhas.append({
+            "FII": f["Ticker"],
+            "Setor": f["Setor"],
+            "Preço Atual (R$)": round(preco, 2),
+            "VP/Cota (R$)": round(vp, 2),
+            "P/VP": round(p_vp, 2),
+            "DY 12m (%)": round(m["dy_12m"], 2),
+            "Média Mensal (R$)": round(m["media_mensal"], 4),
+            "Meses Pagos": m["meses_pagos"],
+            "Tendência Div. (%)": round(m["tendencia_pct"], 1),
+            "Score": calcular_score(m["dy_12m"], p_vp, m["meses_pagos"], m["tendencia_pct"], m["cv"]),
+            "Alertas": "; ".join(alertas_fundo(p_vp, m["meses_pagos"], m["tendencia_pct"], m["dy_12m"])
+                                 + (["VP desatualizado"] if vp_velho else [])),
+        })
+    return pd.DataFrame(linhas)
 
-    return pd.DataFrame(oportunidades)
 
 # ==========================================
-# CRIAÇÃO DAS ABAS DO APLICATIVO
+# ABAS
 # ==========================================
-aba_carteira, aba_radar = st.tabs(["📊 Minha Carteira", "🎯 Radar de Compra (Sugestões)"])
+aba_carteira, aba_radar, aba_aporte, aba_fundos = st.tabs(
+    ["📊 Minha Carteira", "🎯 Radar de Compra", "🧮 Simulador de Aporte", "🗂️ Base de Fundos (VP)"]
+)
+
+with st.spinner("Buscando cotações e proventos..."):
+    df_radar = montar_radar(st.session_state.fundos)
+    if st.session_state.carteira:
+        df_carteira, df_dividendos, falhas = montar_carteira(st.session_state.carteira)
+    else:
+        df_carteira, df_dividendos, falhas = pd.DataFrame(), pd.DataFrame(), []
 
 # --- ABA 1: MINHA CARTEIRA ---
 with aba_carteira:
-    if not st.session_state.carteira:
+    if df_carteira.empty:
         st.warning("Sua carteira está vazia. Use a barra lateral à esquerda para adicionar um FII.")
     else:
-        with st.spinner("Buscando cotações da sua carteira..."):
-            df_carteira, df_dividendos = carregar_dados_carteira(st.session_state.carteira)
+        if falhas:
+            st.error(f"Sem cotação para: {', '.join(falhas)}. Usando o preço médio — confira o código.")
 
-        col1, col2, col3, col4 = st.columns(4)
         total_investido = df_carteira["Total Investido (R$)"].sum()
         saldo_atual = df_carteira["Saldo Atual (R$)"].sum()
-        lucro_total = saldo_atual - total_investido
-        renda_mensal = df_carteira["Renda Mensal Est. (R$)"].sum()
+        renda_mensal = df_carteira["Renda Mensal Média (R$)"].sum()
+        proventos_12m = df_carteira["Proventos 12m (R$)"].sum()
 
-        col1.metric("💰 Total Investido", formatar_brl(total_investido))
-        col2.metric("📈 Patrimônio Atual", formatar_brl(saldo_atual), formatar_brl(lucro_total))
-        col3.metric("💵 Renda Mensal Estimada", formatar_brl(renda_mensal))
-        col4.metric("📊 Yield on Cost Mensal", f"{(renda_mensal / total_investido * 100):.2f}%" if total_investido > 0 else "0.00%")
+        c1, c2, c3, c4 = st.columns(4)
+        c1.metric("💰 Total Investido", formatar_brl(total_investido))
+        c2.metric("📈 Patrimônio Atual", formatar_brl(saldo_atual), formatar_brl(saldo_atual - total_investido))
+        c3.metric("💵 Renda Mensal Média (12m)", formatar_brl(renda_mensal))
+        c4.metric("📊 Yield on Cost Anual", f"{proventos_12m / total_investido * 100:.2f}%" if total_investido else "0.00%")
+
+        # Retorno total = variação da cota + proventos recebidos (mais justo que só a cota)
+        retorno_total = (saldo_atual - total_investido) + proventos_12m
+        st.caption(
+            f"Retorno total aproximado (valorização + proventos 12m): **{formatar_brl(retorno_total)}** "
+            f"({retorno_total / total_investido * 100:.2f}% sobre o investido)."
+            if total_investido else ""
+        )
 
         st.divider()
-        st.subheader("💸 Histórico de Dividendos Recebidos (Últimos 12 Meses)")
-
-        if not df_dividendos.empty:
-            tabela_grafico = df_dividendos.pivot_table(
-                index="Mês", columns="FII", values="Provento Recebido (R$)", aggfunc="sum", fill_value=0
-            ).sort_index()
-            st.bar_chart(tabela_grafico)
-        else:
-            st.info("Ainda não há dados de dividendos disponíveis para os ativos informados.")
+        col_a, col_b = st.columns([2, 1])
+        with col_a:
+            st.subheader("💸 Proventos Recebidos (Últimos 12 Meses)")
+            if not df_dividendos.empty:
+                st.bar_chart(df_dividendos.pivot_table(
+                    index="Mês", columns="FII", values="Provento Recebido (R$)", aggfunc="sum", fill_value=0
+                ).sort_index())
+            else:
+                st.info("Ainda não há dados de dividendos disponíveis para os ativos informados.")
+        with col_b:
+            st.subheader("🧩 Diversificação por Setor")
+            df_setor = alocacao_por_setor(df_carteira)
+            st.dataframe(df_setor, hide_index=True, width="stretch")
+            maior = df_carteira.sort_values("Saldo Atual (R$)", ascending=False).iloc[0]
+            peso_maior = maior["Saldo Atual (R$)"] / saldo_atual * 100 if saldo_atual else 0
+            if df_setor["Peso (%)"].max() > 50:
+                st.warning(f"Mais de 50% em {df_setor.iloc[0]['Setor']}. Considere diversificar.")
+            if peso_maior > 30 and len(df_carteira) > 1:
+                st.warning(f"{maior['FII']} representa {peso_maior:.0f}% da carteira.")
+            if len(df_carteira) < 5:
+                st.info("Com menos de 5 FIIs o risco de um único fundo pesa muito na sua renda.")
 
         st.divider()
         st.subheader("📋 Detalhamento por Fundo")
-        st.dataframe(df_carteira, use_container_width=True, hide_index=True)
+        st.dataframe(df_carteira, width="stretch", hide_index=True)
+        st.caption("**Nº Mágico** = cotas necessárias para que os proventos do mês comprem 1 cota nova sozinhos.")
 
-# --- ABA 2: RADAR DE SUGESTÕES ---
+# --- ABA 2: RADAR ---
 with aba_radar:
-    st.subheader("🔍 Oportunidades Encontradas na B3")
+    st.subheader("🔍 Oportunidades na Base de Fundos")
     st.markdown(
-        f"Exibindo fundos consolidados com **P/VP até {pvp_maximo:.2f}**, "
-        f"**DY 12m mínimo de {dy_minimo:.1f}%** e **cota até {formatar_brl(preco_max_cota)}**."
+        f"P/VP até **{pvp_maximo:.2f}**, DY 12m ≥ **{dy_minimo:.1f}%**, "
+        f"≥ **{meses_min}** meses pagos e cota até **{formatar_brl(preco_max_cota)}**."
     )
-
-    with st.spinner("Analisando preços e dividendos dos principais FIIs..."):
-        df_radar = analisar_radar_mercado(LISTA_RADAR_B3)
-
-    if not df_radar.empty:
-        # Filtro por setor opcional
-        setores_disponiveis = ["Todos"] + sorted(df_radar["Setor"].unique().tolist())
-        setor_escolhido = st.selectbox("Filtrar por Setor:", setores_disponiveis)
-
-        # Aplica os critérios definidos pelo usuário na barra lateral
-        df_filtrado = df_radar[
-            (df_radar["P/VP"] <= pvp_maximo) &
-            (df_radar["DY 12m (%)"] >= dy_minimo) &
-            (df_radar["Preço Atual (R$)"] <= preco_max_cota)
+    if df_radar.empty:
+        st.error("Não foi possível obter cotações agora. Tente novamente em alguns minutos.")
+    else:
+        setor_escolhido = st.selectbox("Filtrar por Setor:", ["Todos"] + sorted(df_radar["Setor"].unique()))
+        df_f = df_radar[
+            (df_radar["P/VP"] > 0) & (df_radar["P/VP"] <= pvp_maximo)
+            & (df_radar["DY 12m (%)"] >= dy_minimo)
+            & (df_radar["Meses Pagos"] >= meses_min)
+            & (df_radar["Preço Atual (R$)"] <= preco_max_cota)
         ].copy()
-
         if setor_escolhido != "Todos":
-            df_filtrado = df_filtrado[df_filtrado["Setor"] == setor_escolhido]
+            df_f = df_f[df_f["Setor"] == setor_escolhido]
+        meus = {i["Ticker"] for i in st.session_state.carteira}
+        df_f.insert(1, "Na Carteira", df_f["FII"].isin(meus).map({True: "✅", False: ""}))
+        df_f = df_f.sort_values("Score", ascending=False)
 
-        # Ordena do melhor Score para o menor
-        df_filtrado = df_filtrado.sort_values(by="Score", ascending=False)
-
-        if df_filtrado.empty:
-            st.warning("Nenhum FII atendeu a todos os filtros atuais. Tente aumentar o P/VP máximo ou reduzir o DY mínimo na barra lateral.")
+        if df_f.empty:
+            st.warning("Nenhum FII atendeu a todos os filtros. Afrouxe P/VP, DY ou meses pagos na barra lateral.")
         else:
-            # Destaca os 3 melhores fundos no topo em cartões
-            st.markdown("### 🏆 Top 3 Oportunidades Pelos Seus Critérios")
-            top3 = df_filtrado.head(3)
-            cols_top = st.columns(len(top3))
-            
-            for idx, (_, row) in enumerate(top3.iterrows()):
-                with cols_top[idx]:
-                    status_pvp = "Descontado 🟢" if row["P/VP"] < 0.98 else "Preço Justo 🟡"
+            st.markdown("### 🏆 Top 3 pelos Seus Critérios")
+            top3 = df_f.head(3)
+            for col, (pos, (_, r)) in zip(st.columns(len(top3)), enumerate(top3.iterrows(), 1)):
+                with col:
+                    status = "Descontado 🟢" if r["P/VP"] < 0.98 else "Preço Justo 🟡"
                     st.info(
-                        f"**{idx+1}º {row['FII']}** ({row['Setor']})\n\n"
-                        f"💵 **Cotação:** {formatar_brl(row['Preço Atual (R$)'])}\n\n"
-                        f"⚖️ **P/VP:** {row['P/VP']:.2f} ({status_pvp})\n\n"
-                        f"📈 **DY 12m:** {row['DY 12m (%)']:.2f}% | **Últ. Div:** {formatar_brl(row['Último Div. (R$)'])}"
+                        f"**{pos}º {r['FII']}** ({r['Setor']}) — Score **{r['Score']}**\n\n"
+                        f"💵 **Cotação:** {formatar_brl(r['Preço Atual (R$)'])}\n\n"
+                        f"⚖️ **P/VP:** {r['P/VP']:.2f} ({status})\n\n"
+                        f"📈 **DY 12m:** {r['DY 12m (%)']:.2f}% | **Pagou:** {r['Meses Pagos']}/12 meses"
+                        + (f"\n\n⚠️ {r['Alertas']}" if r["Alertas"] else "")
                     )
-
             st.divider()
-            st.markdown("### 📊 Tabela Comparativa Completa")
-            st.dataframe(df_filtrado, use_container_width=True, hide_index=True)
-            
-            st.caption(
-                "⚠️ **Nota:** Este painel realiza uma triagem matemática baseada em preço atual, valor patrimonial e histórico de dividendos. "
-                "Antes de investir, verifique sempre o relatório gerencial do fundo (vacância, inadimplência e qualidade dos devedores)."
+            st.markdown("### 📊 Tabela Comparativa")
+            st.dataframe(df_f, width="stretch", hide_index=True)
+        with st.expander("Como o Score é calculado"):
+            st.markdown(
+                "- **DY 12m (40 pts)** — até 14% a.a.\n"
+                "- **Desconto sobre o VP (25 pts)** — satura em P/VP 0,80; abaixo de 0,70 é tratado como risco.\n"
+                "- **Consistência (20 pts)** — meses com provento nos últimos 12.\n"
+                "- **Estabilidade (15 pts)** — penaliza proventos voláteis e queda nos últimos 6 meses."
             )
+        st.caption(
+            "⚠️ Triagem matemática, não recomendação. Antes de investir, leia o relatório gerencial "
+            "(vacância, inadimplência, qualidade dos devedores, alavancagem)."
+        )
+
+# --- ABA 3: SIMULADOR DE APORTE ---
+with aba_aporte:
+    st.subheader("🧮 Quanto comprar de cada FII?")
+    st.markdown(
+        "Distribui o aporte entre os fundos que passam nos filtros do radar, priorizando **Score alto** "
+        "e **setores com pouco peso** na sua carteira. Compra só cotas inteiras."
+    )
+    c1, c2 = st.columns(2)
+    valor_aporte = c1.number_input("Valor do aporte (R$)", min_value=0.0, value=500.0, step=50.0)
+    teto = c2.slider("Máximo em um único fundo (% do aporte)", 10, 100, 40, 5)
+
+    if df_radar.empty:
+        st.info("Sem dados de mercado no momento.")
+    else:
+        candidatos = df_radar[
+            (df_radar["P/VP"] > 0) & (df_radar["P/VP"] <= pvp_maximo)
+            & (df_radar["DY 12m (%)"] >= dy_minimo)
+            & (df_radar["Meses Pagos"] >= meses_min)
+            & (df_radar["Preço Atual (R$)"] <= preco_max_cota)
+        ]
+        pesos = {} if df_carteira.empty else dict(
+            alocacao_por_setor(df_carteira)[["Setor", "Peso (%)"]].values
+        )
+        plano = sugerir_aporte(valor_aporte, candidatos, pesos, teto)
+        if plano.empty:
+            st.warning("Nenhum fundo cabe no aporte com os filtros atuais.")
+        else:
+            st.dataframe(plano, hide_index=True, width="stretch")
+            gasto = plano["Valor (R$)"].sum()
+            extra = plano["Renda Mensal Extra (R$)"].sum()
+            k1, k2, k3 = st.columns(3)
+            k1.metric("Valor utilizado", formatar_brl(gasto))
+            k2.metric("Sobra", formatar_brl(valor_aporte - gasto))
+            k3.metric("Renda mensal extra estimada", formatar_brl(extra))
+
+# --- ABA 4: BASE DE FUNDOS ---
+with aba_fundos:
+    st.subheader("🗂️ Valor Patrimonial dos Fundos")
+    st.markdown(
+        "O P/VP depende do **VP por cota**, que muda todo mês. Atualize com o informe mensal do fundo "
+        "(site da gestora, B3 ou CVM) e a data de conferência. Fundos com VP mais velho que 45 dias "
+        "aparecem com o alerta *VP desatualizado* no radar. Inclua aqui novos FIIs para o radar analisar."
+    )
+    df_base = pd.DataFrame(st.session_state.fundos)
+    editado = st.data_editor(
+        df_base,
+        num_rows="dynamic",
+        width="stretch",
+        hide_index=True,
+        column_config={
+            "Setor": st.column_config.SelectboxColumn(options=SETORES, required=True),
+            "VP_Cota": st.column_config.NumberColumn("VP/Cota (R$)", min_value=0.0, format="%.2f"),
+            "Atualizado_em": st.column_config.TextColumn("Atualizado em (AAAA-MM-DD)"),
+        },
+        key="editor_fundos",
+    )
+    if st.button("💾 Salvar base de fundos"):
+        editado = editado.dropna(subset=["Ticker"])
+        editado["Ticker"] = editado["Ticker"].astype(str).str.upper().str.strip()
+        st.session_state.fundos = editado.fillna({"VP_Cota": 0.0, "Atualizado_em": "", "Setor": "Outros"}).to_dict("records")
+        salvar_json(ARQ_FUNDOS, st.session_state.fundos)
+        st.success("Base salva!")
+        st.rerun()
