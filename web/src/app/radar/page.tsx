@@ -1,5 +1,6 @@
 "use client";
 
+import { LinkFundo } from "@/components/Fundo";
 import { useMemo } from "react";
 import { Filtros } from "@/components/Filtros";
 import { Aviso, Cartao, Moldura } from "@/components/Moldura";
@@ -44,7 +45,7 @@ function Radar() {
                   <p className="num text-xs text-texto-2">Score {r.score.toLocaleString("pt-BR")}</p>
                 </div>
                 <p className="mt-1 text-xl font-semibold">
-                  {r.ticker} {meus.has(r.ticker) && <span className="align-middle text-xs font-normal text-texto-2">· na carteira</span>}
+                  <LinkFundo ticker={r.ticker} className="text-texto hover:underline" /> {meus.has(r.ticker) && <span className="align-middle text-xs font-normal text-texto-2">· na carteira</span>}
                 </p>
                 <dl className="num mt-3 grid grid-cols-3 gap-2 text-sm">
                   <div>
@@ -86,7 +87,7 @@ function Radar() {
                   {filtrados.map((r) => (
                     <tr key={r.ticker}>
                       <td className="font-medium">
-                        {r.ticker}
+                        <LinkFundo ticker={r.ticker} />
                         {meus.has(r.ticker) && <span className="ml-1 text-texto-2" title="Na carteira">●</span>}
                       </td>
                       <td className="text-texto-2" title={r.setorEstimado ? "Setor estimado pela composição da carteira do fundo" : undefined}>

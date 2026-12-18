@@ -1,5 +1,6 @@
 "use client";
 
+import { LinkFundo } from "@/components/Fundo";
 import { useMemo, useState } from "react";
 import { Aviso, Cartao, Moldura } from "@/components/Moldura";
 import { formatarBRL } from "@/lib/analise";
@@ -58,7 +59,9 @@ function Fundos() {
           <tbody>
             {lista.map((f) => (
               <tr key={f.ticker}>
-                <td className="font-medium">{f.ticker}</td>
+                <td className="font-medium">
+                  <LinkFundo ticker={f.ticker} />
+                </td>
                 <td className="max-w-xs truncate text-texto-2" title={f.nome}>
                   {f.nome}
                 </td>

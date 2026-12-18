@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { alertasFundo, calcularScore, metricasProventos, numeroMagico, type Provento } from "./analise";
 import type { FundoMercado, Mercado } from "./mercado";
+import { CRITERIOS_PADRAO, type ContextoCarteira, type Criterios } from "./recomendacao";
 
 export type { FundoMercado } from "./mercado";
 
@@ -101,7 +102,29 @@ export function useCarteira() {
   return { posicoes, carregando: !pronto, salvar, remover };
 }
 
+/** Critérios das recomendações (DY mínimo e limites), guardados no navegador. */
+export function useCriterios() {
+  const [salvos, guardar] = useGuardado<Partial<Criterios>>("monitor-fiis:criterios", {});
+  const criterios: Criterios = { ...CRITERIOS_PADRAO, ...salvos };
+  const mudar = (parcial: Partial<Criterios>) => guardar((atual) => ({ ...atual, ...parcial }));
+  return { criterios, mudar };
+}
+
 // ---------- Modelos calculados ----------
+
+/** Situação de um fundo na sua carteira (peso do fundo e do setor), usada nas recomendações. */
+export function contextoCarteira(posicoes: Posicao[], porTicker: Map<string, FundoMercado>) {
+  const carteira = montarCarteira(posicoes, porTicker);
+  const total = carteira.reduce((s, l) => s + l.saldo, 0);
+  const pesoFundo = new Map(carteira.map((l) => [l.ticker, total ? (l.saldo / total) * 100 : 0]));
+  const pesoSetor = new Map(pesoPorSetor(carteira).map((s) => [s.setor, s.pct]));
+  return (ticker: string, setor: string): ContextoCarteira => ({
+    naCarteira: pesoFundo.has(ticker),
+    pesoFundoPct: pesoFundo.get(ticker) ?? 0,
+    pesoSetorPct: pesoSetor.get(setor) ?? 0,
+    carteiraVazia: carteira.length === 0,
+  });
+}
 
 export type LinhaCarteira = {
   ticker: string;

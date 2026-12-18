@@ -62,7 +62,7 @@ export function BarrasMensais({ meses }: { meses: Mes[] }) {
               {meses.map((m, i) => (
                 <div
                   key={m.mes}
-                  className="relative flex flex-1 flex-col items-center"
+                  className="relative flex min-w-0 flex-1 flex-col items-center"
                   onMouseEnter={() => setAtivo(i)}
                   onMouseLeave={() => setAtivo(null)}
                   onFocus={() => setAtivo(i)}
@@ -76,7 +76,7 @@ export function BarrasMensais({ meses }: { meses: Mes[] }) {
                       style={{ height: `${(m.total / topo) * 100}%`, opacity: ativo === null || ativo === i ? 1 : 0.45 }}
                     />
                   </div>
-                  <span className="h-6 pt-1.5 text-[11px] text-texto-2">{rotuloMes(m.mes)}</span>
+                  <span className={`h-6 whitespace-nowrap pt-1.5 text-[11px] text-texto-2 ${(meses.length - 1 - i) % 2 ? "invisible sm:visible" : ""}`}>{rotuloMes(m.mes)}</span>
                   {ativo === i && (
                     <div
                       role="tooltip"
@@ -128,4 +128,86 @@ function escalaBonita(max: number): number {
   const potencia = 10 ** Math.floor(Math.log10(max));
   for (const f of [1, 2, 2.5, 5, 10]) if (f * potencia >= max) return f * potencia;
   return 10 * potencia;
+}
+
+/** Linha de uma série ao longo dos meses (ex.: VP por cota), com dica ao passar o mouse e visão em tabela. */
+export function LinhaMensal({ pontos, formatar = formatarBRL }: { pontos: { mes: string; valor: number }[]; formatar?: (v: number) => string }) {
+  const [ativo, setAtivo] = useState<number | null>(null);
+  const [tabela, setTabela] = useState(false);
+  if (pontos.length < 2) return <p className="text-sm text-texto-2">Ainda não há histórico suficiente.</p>;
+
+  const L = 640;
+  const A = 200;
+  const m = { esq: 64, dir: 12, topo: 12, base: 28 };
+  const valores = pontos.map((p) => p.valor);
+  const folga = (Math.max(...valores) - Math.min(...valores)) * 0.15 || Math.max(...valores) * 0.05;
+  const min = Math.min(...valores) - folga;
+  const max = Math.max(...valores) + folga;
+  const x = (i: number) => m.esq + (i * (L - m.esq - m.dir)) / (pontos.length - 1);
+  const y = (v: number) => m.topo + ((max - v) * (A - m.topo - m.base)) / (max - min);
+  const caminho = pontos.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.valor).toFixed(1)}`).join(" ");
+  const marcas = [min + folga, (min + max) / 2, max - folga];
+
+  return (
+    <div>
+      <div className="mb-2 flex justify-end">
+        <button onClick={() => setTabela(!tabela)} className="text-xs text-texto-2 underline-offset-2 hover:underline">
+          {tabela ? "Ver gráfico" : "Ver como tabela"}
+        </button>
+      </div>
+      {tabela ? (
+        <table className="num w-full text-sm">
+          <thead className="text-left text-xs text-texto-2">
+            <tr>
+              <th className="py-1 font-medium">Mês</th>
+              <th className="py-1 text-right font-medium">Valor</th>
+            </tr>
+          </thead>
+          <tbody>
+            {pontos.map((p) => (
+              <tr key={p.mes} className="border-t border-borda">
+                <td className="py-1">{rotuloMes(p.mes)}</td>
+                <td className="py-1 text-right">{formatar(p.valor)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <div className="relative">
+          <svg viewBox={`0 0 ${L} ${A}`} className="w-full" role="img" aria-label="Gráfico de linha mês a mês" onMouseLeave={() => setAtivo(null)}>
+            {marcas.map((v) => (
+              <g key={v}>
+                <line x1={m.esq} x2={L - m.dir} y1={y(v)} y2={y(v)} stroke="var(--grade)" />
+                <text x={m.esq - 8} y={y(v) + 4} textAnchor="end" className="num fill-[var(--texto-2)] text-[11px]">
+                  {formatar(v)}
+                </text>
+              </g>
+            ))}
+            {pontos.map((p, i) =>
+              i % 2 === 0 || i === pontos.length - 1 ? (
+                <text key={p.mes} x={x(i)} y={A - 8} textAnchor={i === pontos.length - 1 ? "end" : "middle"} className="fill-[var(--texto-2)] text-[11px]">
+                  {rotuloMes(p.mes)}
+                </text>
+              ) : null,
+            )}
+            <path d={caminho} fill="none" stroke="var(--serie-1)" strokeWidth={2} strokeLinejoin="round" />
+            {pontos.map((p, i) => (
+              <g key={p.mes} onMouseEnter={() => setAtivo(i)}>
+                <rect x={x(i) - 14} y={m.topo} width={28} height={A - m.topo - m.base} fill="transparent" />
+                <circle cx={x(i)} cy={y(p.valor)} r={ativo === i ? 5 : 4} fill="var(--serie-1)" stroke="var(--superficie)" strokeWidth={2} />
+              </g>
+            ))}
+          </svg>
+          {ativo !== null && (
+            <div
+              className="num pointer-events-none absolute -translate-x-1/2 rounded-md border border-borda bg-superficie px-2 py-1 text-xs shadow-sm"
+              style={{ left: `${(x(ativo) / L) * 100}%`, top: 0 }}
+            >
+              {rotuloMes(pontos[ativo].mes)}: <strong>{formatar(pontos[ativo].valor)}</strong>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
 }

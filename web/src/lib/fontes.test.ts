@@ -95,6 +95,14 @@ describe("proventos pelo informe da CVM", () => {
     expect(vpHa12Meses(j.vps[0])).toBe(9.5);
     expect(vpHa12Meses(vps[0])).toBeNull();
   });
+  it("calcula a taxa de administração anual e lê o cadastro", () => {
+    const g = lerCsv("CNPJ_Fundo_Classe;Codigo_ISIN;Data_Referencia;Data_Funcionamento;Tipo_Gestao;Nome_Administrador\nA;BRMXRFCTF000;2026-11-01;2012-04-13;Ativa;BTG\n");
+    const c = lerCsv(
+      "CNPJ_Fundo_Classe;Data_Referencia;Valor_Patrimonial_Cotas;Percentual_Despesas_Taxa_Administracao\n" +
+        "A;2026-09-01;9;0.00075\nA;2026-10-01;9;0.00075\nA;2026-11-01;9;0.00075\n",
+    );
+    expect(extrairInforme(g, c).vps[0]).toMatchObject({ inicio: "2012-04-13", gestao: "Ativa", administrador: "BTG", taxaAdmAno: 0.9 });
+  });
   it("lê o número de cotistas", () => {
     const g = lerCsv("CNPJ_Fundo_Classe;Codigo_ISIN\nA;BRMXRFCTF000\n");
     const c = lerCsv("CNPJ_Fundo_Classe;Data_Referencia;Valor_Patrimonial_Cotas;Total_Numero_Cotistas;Patrimonio_Liquido\nA;2026-11-01;9.1;1250000;4000000000\n");
@@ -137,6 +145,10 @@ describe("arquivo de mercado", () => {
     ],
     segmento: "Logística",
     composicao: { papel: 75, imoveis: 17, fundos: 14 },
+    inicio: "2010-01-01",
+    gestao: "Ativa",
+    administrador: "ADMINISTRADORA X",
+    taxaAdmAno: 0.9,
   };
   const informe = {
     vps: [vp],
@@ -160,6 +172,17 @@ describe("arquivo de mercado", () => {
       ["2026-09-01", 0.1],
       ["2026-10-01", 0.1],
     ]);
+  });
+  it("leva o histórico de VP, o cadastro e a composição em %", () => {
+    expect(m.fundos[0]).toMatchObject({
+      historicoVP: [
+        ["2025-10-01", 9.42],
+        ["2026-10-01", 9.16],
+      ],
+      gestao: "Ativa",
+      taxaAdm: 0.9,
+      composicao: { papel: 71, imoveis: 16, fundos: 13 },
+    });
   });
   it("fundo sem informe entra só com a cotação", () => {
     expect(m.fundos[1]).toMatchObject({ ticker: "VGIA11", vp: null, setor: "Fiagro", proventos: [] });

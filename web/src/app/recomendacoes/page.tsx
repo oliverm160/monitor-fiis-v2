@@ -4,16 +4,9 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Aviso, Cartao, Moldura } from "@/components/Moldura";
 import { formatarBRL, formatarPct } from "@/lib/analise";
-import { montarCarteira, montarRadar, pesoPorSetor, useCarteira, useGuardado, useMercado, type LinhaRadar } from "@/lib/dados";
-import {
-  CRITERIOS_PADRAO,
-  melhoresParaAporte,
-  recomendar,
-  type Acao,
-  type Criterios,
-  type Motivo,
-  type Recomendacao,
-} from "@/lib/recomendacao";
+import { LinkFundo, ListaMotivos, SeloAcao } from "@/components/Fundo";
+import { contextoCarteira, montarRadar, useCarteira, useCriterios, useMercado, type LinhaRadar } from "@/lib/dados";
+import { melhoresParaAporte, recomendar, type Acao, type Criterios, type Recomendacao } from "@/lib/recomendacao";
 
 export default function PaginaRecomendacoes() {
   return (
@@ -26,46 +19,26 @@ export default function PaginaRecomendacoes() {
   );
 }
 
-function useCriterios() {
-  const [salvos, guardar] = useGuardado<Partial<Criterios>>("monitor-fiis:criterios", {});
-  const criterios: Criterios = { ...CRITERIOS_PADRAO, ...salvos };
-  const mudar = (parcial: Partial<Criterios>) => guardar((atual) => ({ ...atual, ...parcial }));
-  return { criterios, mudar };
-}
-
 type Item = { rec: Recomendacao; linha: LinhaRadar; naCarteira: boolean; pesoFundo: number };
 
 function Recomendacoes() {
   const { fundos, porTicker: mercado, carregando, erro } = useMercado();
   const { posicoes, carregando: carregandoCarteira } = useCarteira();
   const { criterios, mudar } = useCriterios();
-  const meus = useMemo(() => new Set(posicoes.map((p) => p.ticker)), [posicoes]);
   // Sem dados da CVM não há como avaliar: esses fundos ficam de fora (Fiagros, por exemplo)
   const avaliaveis = useMemo(() => fundos.filter((f) => f.vp), [fundos]);
 
   const itens = useMemo<Item[]>(() => {
     const radar = montarRadar(avaliaveis);
-    const carteira = montarCarteira(posicoes, mercado);
-    const total = carteira.reduce((s, l) => s + l.saldo, 0);
-    const pesoFundo = new Map(carteira.map((l) => [l.ticker, total ? (l.saldo / total) * 100 : 0]));
-    const pesoSetor = new Map(pesoPorSetor(carteira).map((s) => [s.setor, s.pct]));
+    const contexto = contextoCarteira(posicoes, mercado);
     return radar
       .map((linha) => {
-        const naCarteira = meus.has(linha.ticker);
-        const rec = recomendar(
-          linha,
-          {
-            naCarteira,
-            pesoFundoPct: pesoFundo.get(linha.ticker) ?? 0,
-            pesoSetorPct: pesoSetor.get(linha.setor) ?? 0,
-            carteiraVazia: carteira.length === 0,
-          },
-          criterios,
-        );
-        return { rec, linha, naCarteira, pesoFundo: pesoFundo.get(linha.ticker) ?? 0 };
+        const ctx = contexto(linha.ticker, linha.setor);
+        const rec = recomendar(linha, ctx, criterios);
+        return { rec, linha, naCarteira: ctx.naCarteira, pesoFundo: ctx.pesoFundoPct };
       })
       .sort((a, b) => b.rec.nota - a.rec.nota || b.linha.score - a.linha.score);
-  }, [avaliaveis, posicoes, mercado, meus, criterios]);
+  }, [avaliaveis, posicoes, mercado, criterios]);
 
   const porTicker = useMemo(() => new Map(itens.map((i) => [i.rec.ticker, i])), [itens]);
   const melhores = useMemo(() => melhoresParaAporte(itens.map((i) => i.rec)), [itens]);
@@ -106,6 +79,9 @@ function Recomendacoes() {
                   <li key={r.ticker} className="rounded-lg border border-borda p-4">
                     <CabecalhoFundo item={porTicker.get(r.ticker)!} posicao={i + 1} />
                     <ListaMotivos motivos={r.motivos} limite={4} />
+                    <LinkFundo ticker={r.ticker} className="mt-3 inline-block text-sm text-serie hover:underline">
+                      Ver análise completa →
+                    </LinkFundo>
                   </li>
                 ))}
               </ol>
@@ -215,25 +191,6 @@ function PainelCriterios({ criterios, mudar }: { criterios: Criterios; mudar: (p
   );
 }
 
-const ESTILO_ACAO: Record<Acao, { icone: string; classe: string }> = {
-  Comprar: { icone: "▲", classe: "text-bom" },
-  Aumentar: { icone: "▲", classe: "text-bom" },
-  Observar: { icone: "●", classe: "text-texto-2" },
-  Manter: { icone: "●", classe: "text-texto-2" },
-  Evitar: { icone: "▼", classe: "text-ruim" },
-  Revisar: { icone: "▼", classe: "text-ruim" },
-};
-
-function SeloAcao({ acao }: { acao: Acao }) {
-  const e = ESTILO_ACAO[acao];
-  return (
-    <span className={`inline-flex items-center gap-1 rounded-md border border-borda px-2 py-0.5 text-xs font-semibold ${e.classe}`}>
-      <span aria-hidden>{e.icone}</span>
-      {acao}
-    </span>
-  );
-}
-
 function CabecalhoFundo({ item, posicao }: { item: Item; posicao?: number }) {
   const { rec, linha } = item;
   return (
@@ -248,7 +205,7 @@ function CabecalhoFundo({ item, posicao }: { item: Item; posicao?: number }) {
         <SeloAcao acao={rec.acao} />
       </div>
       <p className="mt-1 flex items-baseline justify-between">
-        <span className="text-lg font-semibold">{rec.ticker}</span>
+        <LinkFundo ticker={rec.ticker} className="text-lg font-semibold text-serie hover:underline" />
         <span className="num text-sm text-texto-2">Nota {rec.nota}</span>
       </p>
       <p className="num mt-1 text-xs text-texto-2">
@@ -258,41 +215,13 @@ function CabecalhoFundo({ item, posicao }: { item: Item; posicao?: number }) {
   );
 }
 
-const ICONE_MOTIVO: Record<Motivo["tipo"], { icone: string; classe: string; rotulo: string }> = {
-  positivo: { icone: "✓", classe: "text-bom", rotulo: "Ponto positivo" },
-  atencao: { icone: "!", classe: "text-aviso-texto", rotulo: "Atenção" },
-  grave: { icone: "✕", classe: "text-ruim", rotulo: "Problema grave" },
-  info: { icone: "i", classe: "text-texto-2", rotulo: "Informação" },
-};
-
-function ListaMotivos({ motivos, limite }: { motivos: Motivo[]; limite?: number }) {
-  const lista = limite ? motivos.slice(0, limite) : motivos;
-  return (
-    <ul className="mt-3 space-y-1 text-sm">
-      {lista.map((m) => {
-        const e = ICONE_MOTIVO[m.tipo];
-        return (
-          <li key={m.texto} className="flex gap-2">
-            <span className={`w-3 shrink-0 text-center font-bold ${e.classe}`} title={e.rotulo} aria-label={e.rotulo}>
-              {e.icone}
-            </span>
-            <span>{m.texto}</span>
-          </li>
-        );
-      })}
-      {limite && motivos.length > limite && <li className="pl-5 text-xs text-texto-2">e mais {motivos.length - limite}</li>}
-    </ul>
-  );
-}
-
 function LinhaFundo({ item }: { item: Item }) {
-  const [aberto, setAberto] = useState(false);
   const { rec } = item;
   const principal = rec.motivos[0];
   return (
-    <li className="py-3">
-      <button onClick={() => setAberto(!aberto)} className="flex w-full items-center gap-3 text-left" aria-expanded={aberto}>
-        <span className="w-20 shrink-0 font-medium">{rec.ticker}</span>
+    <li>
+      <LinkFundo ticker={rec.ticker} className="-mx-2 flex w-full items-center gap-3 rounded-md px-2 py-3 text-left hover:bg-fundo">
+        <span className="w-20 shrink-0 font-medium text-serie">{rec.ticker}</span>
         <span className="w-24 shrink-0">
           <SeloAcao acao={rec.acao} />
         </span>
@@ -302,16 +231,10 @@ function LinhaFundo({ item }: { item: Item }) {
           {item.linha.setorEstimado && "*"}
           {principal ? ` · ${principal.texto}` : ""}
         </span>
-        <span aria-hidden className="ml-auto text-texto-2">
-          {aberto ? "−" : "+"}
+        <span aria-hidden className="ml-auto text-sm text-texto-2">
+          Ver →
         </span>
-      </button>
-      {aberto && (
-        <div className="mt-2 pl-1 sm:pl-[11.5rem]">
-          <CabecalhoFundo item={item} />
-          <ListaMotivos motivos={rec.motivos} />
-        </div>
-      )}
+      </LinkFundo>
     </li>
   );
 }
