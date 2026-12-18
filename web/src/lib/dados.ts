@@ -126,6 +126,8 @@ export function contextoCarteira(posicoes: Posicao[], porTicker: Map<string, Fun
   });
 }
 
+export type MesProventos = { mes: string; total: number; porFundo: { ticker: string; valor: number }[] };
+
 export type LinhaCarteira = {
   ticker: string;
   setor: string;
@@ -234,6 +236,25 @@ export function montarRadar(fundos: FundoMercado[], hoje = Date.now()): LinhaRad
       };
     })
     .sort((a, b) => b.score - a.score);
+}
+
+/** Proventos recebidos pela carteira em cada mês (últimos 12), com a parte de cada fundo. */
+export function proventosPorMes(linhas: LinhaCarteira[]): MesProventos[] {
+  const mapa = new Map<string, Map<string, number>>();
+  for (const l of linhas)
+    for (const [mes, v] of Object.entries(l.proventosPorMes)) {
+      const m = mapa.get(mes) ?? new Map<string, number>();
+      m.set(l.ticker, (m.get(l.ticker) ?? 0) + v);
+      mapa.set(mes, m);
+    }
+  return [...mapa.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .slice(-12)
+    .map(([mes, m]) => ({
+      mes,
+      total: [...m.values()].reduce((s, v) => s + v, 0),
+      porFundo: [...m.entries()].map(([ticker, valor]) => ({ ticker, valor })).sort((a, b) => b.valor - a.valor),
+    }));
 }
 
 export function pesoPorSetor(linhas: LinhaCarteira[]) {

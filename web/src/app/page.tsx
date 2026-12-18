@@ -2,10 +2,10 @@
 
 import { LinkFundo } from "@/components/Fundo";
 import { useMemo, useState, type FormEvent } from "react";
-import { BarrasHorizontais, BarrasMensais, type Mes } from "@/components/Graficos";
+import { BarrasHorizontais, BarrasMensais } from "@/components/Graficos";
 import { Aviso, Cartao, Indicador, Moldura } from "@/components/Moldura";
 import { formatarBRL, formatarPct } from "@/lib/analise";
-import { montarCarteira, pesoPorSetor, useCarteira, useMercado, type LinhaCarteira } from "@/lib/dados";
+import { montarCarteira, pesoPorSetor, proventosPorMes, useCarteira, useMercado, type LinhaCarteira } from "@/lib/dados";
 
 export default function PaginaCarteira() {
   return (
@@ -173,24 +173,6 @@ function Carteira() {
       )}
     </div>
   );
-}
-
-function proventosPorMes(linhas: LinhaCarteira[]): Mes[] {
-  const mapa = new Map<string, Map<string, number>>();
-  for (const l of linhas)
-    for (const [mes, v] of Object.entries(l.proventosPorMes)) {
-      const m = mapa.get(mes) ?? new Map<string, number>();
-      m.set(l.ticker, (m.get(l.ticker) ?? 0) + v);
-      mapa.set(mes, m);
-    }
-  return [...mapa.entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .slice(-12)
-    .map(([mes, m]) => ({
-      mes,
-      total: [...m.values()].reduce((s, v) => s + v, 0),
-      porFundo: [...m.entries()].map(([ticker, valor]) => ({ ticker, valor })).sort((a, b) => b.valor - a.valor),
-    }));
 }
 
 function FormPosicao({

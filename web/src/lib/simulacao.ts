@@ -74,3 +74,41 @@ export function projetar(opcoes: {
   }
   return pontos;
 }
+
+// ---------- Carteira inteira ----------
+// Na carteira não dá para contar cotas de cada fundo: usa o rendimento médio dela
+// (renda mensal ÷ patrimônio) e supõe que aportes e proventos rendem o mesmo.
+
+export type PontoRenda = { mes: number; patrimonio: number; rendaMensal: number; doBolso: number };
+
+/** Evolução mês a mês da carteira com aporte mensal e, se escolhido, reinvestindo os proventos. */
+export function projetarCarteira(o: { patrimonio: number; rendaMensal: number; aporteMensal: number; meses: number; reinvestir: boolean }): PontoRenda[] {
+  if (!(o.patrimonio > 0) || !(o.rendaMensal >= 0)) return [];
+  const taxa = o.rendaMensal / o.patrimonio; // rendimento por mês
+  let patrimonio = o.patrimonio;
+  let doBolso = 0;
+  const pontos: PontoRenda[] = [{ mes: 0, patrimonio, rendaMensal: patrimonio * taxa, doBolso }];
+  for (let mes = 1; mes <= o.meses; mes++) {
+    const aporte = Math.max(o.aporteMensal, 0);
+    patrimonio += aporte + (o.reinvestir ? patrimonio * taxa : 0);
+    doBolso += aporte;
+    pontos.push({ mes, patrimonio, rendaMensal: patrimonio * taxa, doBolso });
+  }
+  return pontos;
+}
+
+/** Quantos meses até a renda mensal chegar à meta (null se não chega em 50 anos). */
+export function mesesAteMeta(o: { patrimonio: number; rendaMensal: number; aporteMensal: number; reinvestir: boolean; meta: number }): number | null {
+  if (o.rendaMensal >= o.meta) return 0;
+  const pontos = projetarCarteira({ ...o, meses: 600 });
+  const i = pontos.findIndex((p) => p.rendaMensal >= o.meta);
+  return i >= 0 ? pontos[i].mes : null;
+}
+
+/** "2 anos e 3 meses" */
+export function formatarPrazo(meses: number): string {
+  const a = Math.floor(meses / 12);
+  const m = meses % 12;
+  const partes = [a ? `${a} ${a === 1 ? "ano" : "anos"}` : "", m ? `${m} ${m === 1 ? "mês" : "meses"}` : ""].filter(Boolean);
+  return partes.join(" e ") || "agora";
+}

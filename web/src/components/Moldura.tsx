@@ -7,6 +7,7 @@ import { formatarDataHora, useMercado } from "@/lib/dados";
 
 const MENU = [
   { href: "/", rotulo: "Carteira" },
+  { href: "/renda", rotulo: "Renda" },
   { href: "/recomendacoes", rotulo: "Recomendações" },
   { href: "/radar", rotulo: "Radar" },
   { href: "/aporte", rotulo: "Aporte" },
