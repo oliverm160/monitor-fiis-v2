@@ -208,7 +208,7 @@ function Renda() {
           <Cartao titulo="Quanto você recebeu em cada mês">
             <BarrasMensais meses={meses} />
             <p className="mt-2 text-xs text-texto-2">
-              Com as cotas que você tem hoje. Estimado pelo informe mensal da CVM, que chega com 1 a 2 meses de atraso.
+              Com as cotas que você tem hoje. Usa os proventos anunciados por cada fundo; quando não há, a estimativa pelo informe da CVM, que chega com 1 a 2 meses de atraso.
             </p>
           </Cartao>
         </div>

@@ -7,7 +7,8 @@ import { ListaMotivos, SeloAcao } from "@/components/Fundo";
 import { BarrasHorizontais, BarrasMensais, LinhaMensal } from "@/components/Graficos";
 import { Aviso, Cartao, Indicador, Moldura } from "@/components/Moldura";
 import { formatarBRL, formatarPct, metricasProventos, numeroMagico } from "@/lib/analise";
-import { contextoCarteira, montarRadar, useCarteira, useCriterios, useMercado, type FundoMercado, type LinhaRadar } from "@/lib/dados";
+import { contextoCarteira, montarRadar, referencia, useCarteira, useCriterios, useMercado, type FundoMercado, type LinhaRadar } from "@/lib/dados";
+import { dataBR, dataCom } from "@/lib/datas";
 import { avaliarMomento, DICAS_GERAIS, type Veredito } from "@/lib/momento";
 import { recomendar } from "@/lib/recomendacao";
 import { SOBRE_SETOR } from "@/lib/setores";
@@ -83,7 +84,7 @@ function Fundo() {
       <Dicas setor={fundo.setor} />
 
       <p className="text-xs text-texto-2">
-        Análise automática com dados públicos (CVM e cotação do último pregão). Não é recomendação de investimento: leia o relatório
+        Análise automática com dados públicos (CVM, proventos anunciados e cotação do último pregão). Não é recomendação de investimento: leia o relatório
         gerencial e os fatos relevantes do fundo antes de decidir.
       </p>
     </div>
@@ -224,19 +225,27 @@ function Proventos({ fundo, linha }: { fundo: FundoMercado; linha: LinhaRadar })
   const m = metricasProventos(
     fundo.proventos.map(([data, valor]) => ({ data, valor })),
     fundo.preco,
-    // Mesma janela das outras páginas: 12 meses até o último informe (que chega com atraso)
-    fundo.proventos.length ? new Date(new Date(`${fundo.proventos.at(-1)![0]}T12:00:00Z`).getTime() + 20 * 86_400_000) : undefined,
+    referencia(fundo), // mesma janela de 12 meses das outras páginas
   );
-  const meses = m.ultimos12m.map((p) => ({ mes: p.data.slice(0, 7), total: p.valor, porFundo: [{ ticker: fundo.ticker, valor: p.valor }] }));
+  // Um mês pode ter mais de um pagamento (ex.: extraordinário): soma no gráfico
+  const porMes = new Map<string, number>();
+  for (const p of m.ultimos12m) porMes.set(p.data.slice(0, 7), (porMes.get(p.data.slice(0, 7)) ?? 0) + p.valor);
+  const meses = [...porMes.entries()].map(([mes, total]) => ({ mes, total, porFundo: [{ ticker: fundo.ticker, valor: total }] }));
   const ultimo = fundo.proventos.at(-1);
+  const oficial = fundo.fonteProventos === "oficial";
+  const recentes = oficial ? [...fundo.proventos].reverse().slice(0, 6) : [];
   return (
     <Cartao titulo="Proventos por cota, mês a mês">
       {fundo.proventos.length === 0 ? (
-        <p className="text-sm text-texto-2">Sem proventos informados à CVM nos últimos meses.</p>
+        <p className="text-sm text-texto-2">Sem proventos nos últimos meses.</p>
       ) : (
         <>
           <dl className="num mb-5 grid grid-cols-2 gap-4 sm:grid-cols-5">
-            <Dado rotulo="Último" valor={ultimo ? formatarBRL(ultimo[1]) : "—"} detalhe={ultimo ? mesAno(ultimo[0]) : undefined} />
+            <Dado
+              rotulo="Último"
+              valor={ultimo ? formatarBRL(ultimo[1]) : "—"}
+              detalhe={ultimo ? (oficial ? `data-com ${dataBR(dataCom(ultimo[0]))}` : mesAno(ultimo[0])) : undefined}
+            />
             <Dado rotulo="Média mensal" valor={formatarBRL(linha.mediaMensal)} detalhe="sem extraordinários" />
             <Dado rotulo="Total em 12 meses" valor={formatarBRL(m.total12m)} />
             <Dado rotulo="Meses com provento" valor={`${linha.mesesPagos} de 12`} />
@@ -247,15 +256,43 @@ function Proventos({ fundo, linha }: { fundo: FundoMercado; linha: LinhaRadar })
             />
           </dl>
           <BarrasMensais meses={meses} />
+          {recentes.length > 0 && (
+            <div className="-mx-5 mt-5 overflow-x-auto">
+              <table className="tabela num w-full text-sm">
+                <thead>
+                  <tr>
+                    <th>Data-com</th>
+                    <th>Data ex</th>
+                    <th className="text-right">Valor por cota</th>
+                    <th className="text-right">Rendimento no mês</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {recentes.map(([data, valor]) => (
+                    <tr key={data}>
+                      <td>{dataBR(dataCom(data))}</td>
+                      <td className="text-texto-2">{dataBR(data)}</td>
+                      <td className="text-right">{formatarBRL(valor)}</td>
+                      <td className="text-right text-texto-2">{formatarPct((valor / fundo.preco) * 100, 2)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
           <p className="mt-3 text-xs text-texto-2">
-            Valores estimados pelo informe mensal entregue à CVM (DY do mês × valor patrimonial). Podem diferir alguns centavos do
-            valor anunciado pelo fundo. {m.extraordinario && "Houve um mês extraordinário, que não entra na média."}
+            {oficial
+              ? "Valores anunciados pelo fundo (fonte: Yahoo Finance, a partir dos anúncios da B3). Para receber, é preciso ter a cota no fechamento da data-com; quem compra na data ex já não recebe aquele provento. A data-com é o último pregão antes da data ex. Rendimento no mês sobre a cotação de hoje."
+              : "Valores estimados pelo informe mensal entregue à CVM (DY do mês × valor patrimonial). Podem diferir alguns centavos do valor anunciado pelo fundo."}{" "}
+            {m.extraordinario && "Houve um mês extraordinário, que não entra na média."}
           </p>
         </>
       )}
     </Cartao>
   );
 }
+
+
 
 // ---------- Simulador ----------
 

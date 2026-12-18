@@ -48,8 +48,13 @@ export function useMercado() {
 
 const proventosDe = (f?: FundoMercado): Provento[] => (f?.proventos ?? []).map(([data, valor]) => ({ data, valor }));
 
-/** Os proventos vêm do informe mensal, que chega com 1 a 2 meses de atraso: mede 12 meses a partir do último informe. */
-function referencia(f?: FundoMercado): Date | undefined {
+/**
+ * Fim da janela de 12 meses dos proventos.
+ * Oficiais: o dia em que os dados foram consultados (um fundo que parou de pagar aparece com meses sem provento).
+ * CVM: o informe chega com 1 a 2 meses de atraso, então mede 12 meses a partir do último informe.
+ */
+export function referencia(f?: FundoMercado): Date | undefined {
+  if (f?.proventosAte) return new Date(`${f.proventosAte}T12:00:00Z`);
   const ultimo = f?.proventos.at(-1)?.[0];
   if (!ultimo) return undefined;
   const d = new Date(`${ultimo}T12:00:00Z`);

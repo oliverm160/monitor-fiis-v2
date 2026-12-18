@@ -87,7 +87,7 @@ function Carteira() {
 
           <div className="grid gap-6 lg:grid-cols-3">
             <div className="lg:col-span-2">
-              <Cartao titulo="Proventos por mês (estimados pelo informe da CVM)">
+              <Cartao titulo="Proventos por mês">
                 <BarrasMensais meses={meses} />
               </Cartao>
             </div>

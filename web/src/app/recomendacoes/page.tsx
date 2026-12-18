@@ -149,7 +149,7 @@ function Recomendacoes() {
           atenção. Os demais ficam em <strong>Observar</strong> (ou <strong>Manter</strong>), com nota de no máximo 64.
         </p>
         <p className="mt-3 text-texto-2">
-          Entram todos os FIIs da bolsa com informe na CVM. Setores com * são estimados pela composição da carteira do fundo. Os dados vêm do informe mensal que cada fundo entrega à CVM e da cotação do último pregão. Eles não mostram vacância,
+          Entram todos os FIIs da bolsa com informe na CVM. Setores com * são estimados pela composição da carteira do fundo. Os dados vêm do informe mensal que cada fundo entrega à CVM, dos proventos anunciados e da cotação do último pregão. Eles não mostram vacância,
           inadimplência nem a qualidade dos inquilinos e devedores: leia o relatório gerencial do fundo antes de comprar.
         </p>
       </details>
