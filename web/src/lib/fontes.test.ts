@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extrairInforme, extrairVP, lerCsv, tickerDoIsin } from "./cvm";
+import { extrairInforme, extrairVP, lerCsv, tickerDoIsin, vpHa12Meses } from "./cvm";
 import { interpretarBrapi } from "./cotacoes";
 import { juntarInformes } from "./sincronizar";
 import { interpretarChart } from "./yahoo";
@@ -28,9 +28,13 @@ describe("CVM", () => {
         "22.222.222/0001-22;2026-10-01;1;;1000;100\n",
     );
     const vps = extrairVP(geral, comp).sort((a, b) => a.ticker.localeCompare(b.ticker));
-    expect(vps).toEqual([
+    expect(vps).toMatchObject([
       { ticker: "AAAA11", cnpj: "11.111.111/0001-11", nome: "FUNDO A", vpPorCota: 101.7, dataRef: "2026-10-01" },
-      { ticker: "BBBB11", cnpj: "22.222.222/0001-22", nome: "FUNDO B", vpPorCota: 10, dataRef: "2026-10-01" },
+      { ticker: "BBBB11", cnpj: "22.222.222/0001-22", nome: "FUNDO B", vpPorCota: 10, dataRef: "2026-10-01", patrimonio: 1000 },
+    ]);
+    expect(vps[0].historicoVP).toEqual([
+      { mes: "2026-09-01", vp: 100.5 },
+      { mes: "2026-10-01", vp: 101.7 },
     ]);
   });
 
@@ -111,6 +115,18 @@ describe("proventos pelo informe da CVM", () => {
     const j = juntarInformes(velho, { vps, proventos });
     expect(j.vps[0].vpPorCota).toBe(9.1);
     expect(j.proventos).toHaveLength(4);
+  });
+  it("junta o histórico de VP dos dois anos e acha o VP de 12 meses antes", () => {
+    const velho = { vps: [{ ...vps[0], dataRef: "2025-11-01", historicoVP: [{ mes: "2025-11-01", vp: 9.5 }] }], proventos: [] };
+    const j = juntarInformes(velho, { vps, proventos });
+    expect(j.vps[0].historicoVP[0]).toEqual({ mes: "2025-11-01", vp: 9.5 });
+    expect(vpHa12Meses(j.vps[0])).toBe(9.5);
+    expect(vpHa12Meses(vps[0])).toBeNull();
+  });
+  it("lê o número de cotistas", () => {
+    const g = lerCsv("CNPJ_Fundo_Classe;Codigo_ISIN\nA;BRMXRFCTF000\n");
+    const c = lerCsv("CNPJ_Fundo_Classe;Data_Referencia;Valor_Patrimonial_Cotas;Total_Numero_Cotistas;Patrimonio_Liquido\nA;2026-11-01;9.1;1250000;4000000000\n");
+    expect(extrairInforme(g, c).vps[0]).toMatchObject({ cotistas: 1250000, patrimonio: 4000000000 });
   });
 });
 

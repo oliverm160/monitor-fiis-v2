@@ -2,7 +2,16 @@
 // Fonte: https://dados.cvm.gov.br/dataset/fii-doc-inf_mensal
 import { unzipSync } from "fflate";
 
-export type VPFundo = { ticker: string; cnpj: string; nome: string; vpPorCota: number; dataRef: string };
+export type VPFundo = {
+  ticker: string;
+  cnpj: string;
+  nome: string;
+  vpPorCota: number;
+  dataRef: string;
+  patrimonio: number; // patrimônio líquido (R$) no último informe
+  cotistas: number | null; // total de cotistas no último informe
+  historicoVP: { mes: string; vp: number }[]; // VP por cota em cada mês informado (AAAA-MM-DD)
+};
 
 /** Divide uma linha CSV com separador ";" respeitando aspas. */
 function dividirLinha(linha: string): string[] {
@@ -64,7 +73,7 @@ export function extrairInforme(geral: Record<string, string>[], complemento: Rec
   }
 
   // Por CNPJ e mês, fica a maior versão do informe (reenvios corrigem os anteriores)
-  type Mes = { versao: number; vp: number; pl: number; dy: number | null };
+  type Mes = { versao: number; vp: number; pl: number; cotistas: number | null; dy: number | null };
   const porCnpj = new Map<string, Map<string, Mes>>();
   for (const l of complemento) {
     const cnpj = coluna(l, "CNPJ_Fundo_Classe", "CNPJ_Fundo");
@@ -78,9 +87,10 @@ export function extrairInforme(geral: Record<string, string>[], complemento: Rec
     }
     if (!cnpj || !data || !(vp > 0)) continue;
     const dyTxt = coluna(l, "Percentual_Dividend_Yield_Mes");
+    const cotistas = num(coluna(l, "Total_Numero_Cotistas"));
     const meses = porCnpj.get(cnpj) ?? new Map<string, Mes>();
     const atual = meses.get(data);
-    if (!atual || versao > atual.versao) meses.set(data, { versao, vp, pl, dy: dyTxt === "" ? null : num(dyTxt) });
+    if (!atual || versao > atual.versao) meses.set(data, { versao, vp, pl, cotistas: cotistas > 0 ? cotistas : null, dy: dyTxt === "" ? null : num(dyTxt) });
     porCnpj.set(cnpj, meses);
   }
 
@@ -100,7 +110,16 @@ export function extrairInforme(geral: Record<string, string>[], complemento: Rec
   for (const [ticker, e] of escolhido) {
     const meses = [...porCnpj.get(e.cnpj)!.entries()].sort(([a], [b]) => a.localeCompare(b));
     const [dataRef, ultimo] = meses[meses.length - 1];
-    vps.push({ ticker, cnpj: e.cnpj, nome: e.nome, vpPorCota: ultimo.vp, dataRef });
+    vps.push({
+      ticker,
+      cnpj: e.cnpj,
+      nome: e.nome,
+      vpPorCota: ultimo.vp,
+      dataRef,
+      patrimonio: ultimo.pl,
+      cotistas: ultimo.cotistas,
+      historicoVP: meses.map(([mes, m]) => ({ mes, vp: m.vp })),
+    });
     for (const [i, [data, m]] of meses.entries()) {
       if (m.dy === null || !Number.isFinite(m.dy)) continue;
       // DY zero no informe mais recente costuma ser envio antes do fechamento do mês: ainda não é dado
@@ -110,6 +129,24 @@ export function extrairInforme(geral: Record<string, string>[], complemento: Rec
     }
   }
   return { vps, proventos };
+}
+
+/**
+ * VP por cota de cerca de 12 meses antes do último informe (aceita de 11 a 13 meses).
+ * Serve para ver se o fundo preserva o patrimônio ou se o VP está encolhendo.
+ */
+export function vpHa12Meses(f: Pick<VPFundo, "dataRef" | "historicoVP">): number | null {
+  const ref = new Date(`${f.dataRef}T12:00:00Z`);
+  const alvo = (m: number) => {
+    const d = new Date(ref);
+    d.setUTCMonth(d.getUTCMonth() - m);
+    return d.toISOString().slice(0, 7);
+  };
+  for (const m of [12, 13, 11]) {
+    const achado = f.historicoVP.find((h) => h.mes.slice(0, 7) === alvo(m));
+    if (achado && achado.vp > 0) return achado.vp;
+  }
+  return null;
 }
 
 /** Atalho para quem só precisa do VP. */

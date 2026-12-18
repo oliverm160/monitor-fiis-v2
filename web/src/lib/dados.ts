@@ -32,6 +32,9 @@ export type Fundo = {
   vp_per_share: number | null;
   vp_ref_date: string | null;
   in_radar: boolean;
+  net_worth: number | null;
+  shareholders: number | null;
+  vp_12m_ago: number | null;
 };
 
 export function useSessao() {
@@ -90,10 +93,19 @@ export function useFundos() {
   useEffect(() => {
     supabase()
       .from("funds")
-      .select("ticker,name,sector,vp_per_share,vp_ref_date,in_radar")
-      .then(({ data }) =>
-        setFundos((data ?? []).map((f) => ({ ...f, vp_per_share: f.vp_per_share === null ? null : Number(f.vp_per_share) }))),
-      );
+      .select("ticker,name,sector,vp_per_share,vp_ref_date,in_radar,net_worth,shareholders,vp_12m_ago")
+      .then(({ data }) => {
+        const n = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+        setFundos(
+          (data ?? []).map((f) => ({
+            ...f,
+            vp_per_share: n(f.vp_per_share),
+            net_worth: n(f.net_worth),
+            shareholders: n(f.shareholders),
+            vp_12m_ago: n(f.vp_12m_ago),
+          })),
+        );
+      });
   }, []);
   return fundos;
 }
@@ -216,6 +228,12 @@ export type LinhaRadar = {
   mediaMensal: number;
   mesesPagos: number;
   tendencia: number;
+  cv: number;
+  extraordinario: boolean;
+  patrimonio: number | null;
+  cotistas: number | null;
+  vpVar12m: number | null;
+  informeAtrasado: boolean;
   score: number;
   alertas: string[];
 };
@@ -230,8 +248,9 @@ export function montarRadar(fundos: Fundo[], cotacoes: Map<string, Cotacao>): Li
     const vp = f.vp_per_share && f.vp_per_share > 0 ? f.vp_per_share : null;
     const pvp = vp ? c.preco / vp : 0;
     const alertas = alertasFundo(pvp, m.mesesPagos, m.tendenciaPct, m.dy12m, m.extraordinario);
+    const informeAtrasado = !!vp && !!f.vp_ref_date && hoje - new Date(f.vp_ref_date).getTime() > 110 * 86_400_000;
     if (!vp) alertas.push("Sem VP da CVM ainda");
-    else if (f.vp_ref_date && hoje - new Date(f.vp_ref_date).getTime() > 110 * 86_400_000) alertas.push("Informe da CVM atrasado");
+    else if (informeAtrasado) alertas.push("Informe da CVM atrasado");
     linhas.push({
       ticker: f.ticker,
       nome: f.name,
@@ -244,6 +263,12 @@ export function montarRadar(fundos: Fundo[], cotacoes: Map<string, Cotacao>): Li
       mediaMensal: m.mediaMensal,
       mesesPagos: m.mesesPagos,
       tendencia: m.tendenciaPct,
+      cv: m.cv,
+      extraordinario: m.extraordinario,
+      patrimonio: f.net_worth,
+      cotistas: f.shareholders,
+      vpVar12m: vp && f.vp_12m_ago ? (vp / f.vp_12m_ago - 1) * 100 : null,
+      informeAtrasado,
       score: calcularScore(m.dy12m, pvp, m.mesesPagos, m.tendenciaPct, m.cv),
       alertas,
     });

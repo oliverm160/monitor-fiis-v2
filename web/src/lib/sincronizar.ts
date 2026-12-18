@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { baixarInformeCVM, type InformeCVM } from "./cvm";
+import { baixarInformeCVM, vpHa12Meses, type InformeCVM } from "./cvm";
 import { buscarPreco, type Preco } from "./cotacoes";
 
 export function clienteServidor(url: string, chaveSecreta: string): SupabaseClient {
@@ -27,12 +27,15 @@ async function gravarEmLotes(db: SupabaseClient, tabela: string, linhas: object[
   }
 }
 
-/** Junta dois anos de informes, ficando com o VP mais novo de cada fundo. */
+/** Junta dois anos de informes, ficando com o VP mais novo de cada fundo e o histórico de VP dos dois anos. */
 export function juntarInformes(a: InformeCVM, b: InformeCVM): InformeCVM {
   const vps = new Map(a.vps.map((v) => [v.ticker, v]));
   for (const v of b.vps) {
     const atual = vps.get(v.ticker);
-    if (!atual || v.dataRef > atual.dataRef) vps.set(v.ticker, v);
+    const historico = new Map([...(atual?.historicoVP ?? []), ...v.historicoVP].map((h) => [h.mes, h]));
+    const historicoVP = [...historico.values()].sort((x, y) => x.mes.localeCompare(y.mes));
+    if (!atual || v.dataRef > atual.dataRef) vps.set(v.ticker, { ...v, historicoVP });
+    else vps.set(v.ticker, { ...atual, historicoVP });
   }
   const prov = new Map(a.proventos.map((p) => [`${p.ticker}|${p.mes}`, p]));
   for (const p of b.proventos) prov.set(`${p.ticker}|${p.mes}`, p);
@@ -61,6 +64,12 @@ export async function sincronizarCVM(db: SupabaseClient, hoje = new Date()) {
     cnpj: v.cnpj,
     vp_per_share: Math.round(v.vpPorCota * 1e4) / 1e4,
     vp_ref_date: v.dataRef,
+    net_worth: v.patrimonio > 0 ? Math.round(v.patrimonio) : null,
+    shareholders: v.cotistas,
+    vp_12m_ago: (() => {
+      const antigo = vpHa12Meses(v);
+      return antigo === null ? null : Math.round(antigo * 1e4) / 1e4;
+    })(),
     updated_at: agora,
   });
   const validos = informe.vps.filter((v) => /^[A-Z]{4}1[1-3]$/.test(v.ticker));

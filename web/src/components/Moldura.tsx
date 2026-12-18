@@ -7,10 +7,14 @@ import { supabase, useSessao } from "@/lib/dados";
 
 const MENU = [
   { href: "/", rotulo: "Carteira" },
+  { href: "/recomendacoes", rotulo: "Recomendações" },
   { href: "/radar", rotulo: "Radar" },
   { href: "/aporte", rotulo: "Aporte" },
   { href: "/fundos", rotulo: "Fundos" },
 ] as const;
+
+// Com trailingSlash, a rota chega como "/radar/"
+const ativo = (rota: string, href: string) => rota.replace(/\/$/, "") === href.replace(/\/$/, "");
 
 /** Moldura das páginas logadas: cabeçalho, menu e bloqueio para quem não entrou. */
 export function Moldura({ titulo, subtitulo, children }: { titulo: string; subtitulo?: string; children: ReactNode }) {
@@ -35,9 +39,9 @@ export function Moldura({ titulo, subtitulo, children }: { titulo: string; subti
               <Link
                 key={m.href}
                 href={m.href}
-                aria-current={rota === m.href ? "page" : undefined}
+                aria-current={ativo(rota, m.href) ? "page" : undefined}
                 className={`rounded-md px-3 py-1.5 whitespace-nowrap transition-colors ${
-                  rota === m.href ? "bg-fundo font-medium text-texto" : "text-texto-2 hover:text-texto"
+                  ativo(rota, m.href) ? "bg-fundo font-medium text-texto" : "text-texto-2 hover:text-texto"
                 }`}
               >
                 {m.rotulo}

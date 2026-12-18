@@ -3,6 +3,7 @@
 Site para acompanhar uma carteira de fundos imobiliários e encontrar oportunidades de compra.
 
 - **Carteira:** patrimônio, resultado, renda mensal, yield on cost, número mágico, proventos por mês e diversificação por setor, com alertas de concentração.
+- **Recomendações:** diz o que comprar, observar ou evitar (e, na sua carteira, aumentar, manter ou revisar), com o motivo de cada indicação. Usa 6 critérios: renda contra o seu DY mínimo, preço (P/VP), regularidade dos proventos, preservação do patrimônio por cota em 12 meses, porte e número de cotistas (dados da CVM) e concentração da sua carteira por fundo e por setor. Você ajusta o DY mínimo e os limites de concentração.
 - **Radar:** triagem de FIIs por P/VP, DY, regularidade dos proventos e preço, com um score de 0 a 100 e alertas (P/VP muito baixo, proventos caindo, distribuição extraordinária).
 - **Simulador de aporte:** divide um valor em cotas inteiras entre os melhores fundos, priorizando setores com pouco peso na carteira.
 - **Base de fundos:** VP por cota de ~590 FIIs, lido automaticamente do informe mensal da CVM.
