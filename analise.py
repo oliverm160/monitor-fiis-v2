@@ -95,7 +95,7 @@ def calcular_score(dy_12m: float, p_vp: float, meses_pagos: int, tendencia_pct: 
         nota_estab -= min(abs(tendencia_pct) / 20, 1.0) * 7.5
     nota_estab = max(nota_estab, 0.0)
 
-    return round(nota_dy + nota_desc + nota_consist + nota_estab, 1)
+    return round(min(max(nota_dy + nota_desc + nota_consist + nota_estab, 0.0), 100.0), 1)
 
 
 def alertas_fundo(p_vp: float, meses_pagos: int, tendencia_pct: float, dy_12m: float) -> list[str]:

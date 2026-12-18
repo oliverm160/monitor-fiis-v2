@@ -56,3 +56,8 @@ def test_sugerir_aporte_respeita_valor_e_cotas_inteiras():
     assert (plano["Cotas a Comprar"] % 1 == 0).all()
     # Papel tem 0% na carteira e recebe prioridade de diversificação
     assert plano.iloc[0]["FII"] == "BBBB11"
+
+
+def test_score_fica_entre_0_e_100():
+    assert 0 <= calcular_score(0, 2.0, 0, -100, 5) <= 100
+    assert 0 <= calcular_score(30, 0.8, 12, 10, 0) <= 100

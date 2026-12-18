@@ -1,0 +1,133 @@
+"use client";
+
+import { useMemo } from "react";
+import { Filtros } from "@/components/Filtros";
+import { Aviso, Cartao, Moldura } from "@/components/Moldura";
+import { formatarBRL, formatarPct } from "@/lib/analise";
+import { montarRadar, useCarteira, useFiltrosRadar, useFundos, useMercado } from "@/lib/dados";
+
+export default function PaginaRadar() {
+  return (
+    <Moldura titulo="Radar de oportunidades" subtitulo="Triagem por preço, valor patrimonial (CVM) e histórico de proventos. Não é recomendação de compra.">
+      <Radar />
+    </Moldura>
+  );
+}
+
+function Radar() {
+  const fundos = useFundos();
+  const { posicoes } = useCarteira();
+  const meus = useMemo(() => new Set(posicoes.map((p) => p.ticker)), [posicoes]);
+  const doRadar = useMemo(() => fundos.filter((f) => f.in_radar || meus.has(f.ticker)), [fundos, meus]);
+  const { cotacoes, carregando } = useMercado(doRadar.map((f) => f.ticker));
+  const radar = useMemo(() => montarRadar(doRadar, cotacoes), [doRadar, cotacoes]);
+  const f = useFiltrosRadar();
+  const filtrados = radar.filter(f.filtrar);
+  const setores = [...new Set(radar.map((r) => r.setor))].sort();
+
+  return (
+    <div className="space-y-6">
+      <Filtros f={f} setores={setores} />
+      {carregando || fundos.length === 0 ? (
+        <p className="text-sm text-texto-2">Buscando cotações de {doRadar.length || "…"} fundos…</p>
+      ) : radar.length === 0 ? (
+        <Aviso>Não foi possível obter cotações agora. Tente de novo em alguns minutos.</Aviso>
+      ) : filtrados.length === 0 ? (
+        <Aviso>Nenhum fundo passou em todos os filtros. Afrouxe o P/VP, o DY ou os meses com provento.</Aviso>
+      ) : (
+        <>
+          <div className="grid gap-4 md:grid-cols-3">
+            {filtrados.slice(0, 3).map((r, i) => (
+              <div key={r.ticker} className="rounded-xl border border-borda bg-superficie p-5">
+                <div className="flex items-baseline justify-between">
+                  <p className="text-xs font-medium text-texto-2">
+                    {i + 1}º · {r.setor}
+                  </p>
+                  <p className="num text-xs text-texto-2">Score {r.score.toLocaleString("pt-BR")}</p>
+                </div>
+                <p className="mt-1 text-xl font-semibold">
+                  {r.ticker} {meus.has(r.ticker) && <span className="align-middle text-xs font-normal text-texto-2">· na carteira</span>}
+                </p>
+                <dl className="num mt-3 grid grid-cols-3 gap-2 text-sm">
+                  <div>
+                    <dt className="text-xs text-texto-2">Cotação</dt>
+                    <dd>{formatarBRL(r.preco)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-texto-2">P/VP</dt>
+                    <dd>{r.pvp.toFixed(2).replace(".", ",")}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-texto-2">DY 12m</dt>
+                    <dd>{formatarPct(r.dy12m, 1)}</dd>
+                  </div>
+                </dl>
+                {r.alertas.length > 0 && <p className="mt-3 text-xs text-aviso-texto">⚠ {r.alertas.join(" · ")}</p>}
+              </div>
+            ))}
+          </div>
+
+          <Cartao titulo={`${filtrados.length} fundos encontrados`}>
+            <div className="-mx-5 overflow-x-auto">
+              <table className="tabela num w-full text-sm">
+                <thead>
+                  <tr>
+                    <th>FII</th>
+                    <th>Setor</th>
+                    <th className="text-right">Score</th>
+                    <th className="text-right">Cotação</th>
+                    <th className="text-right">VP/cota</th>
+                    <th className="text-right">P/VP</th>
+                    <th className="text-right">DY 12m</th>
+                    <th className="text-right">Meses pagos</th>
+                    <th className="text-right">Tendência</th>
+                    <th>Alertas</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filtrados.map((r) => (
+                    <tr key={r.ticker}>
+                      <td className="font-medium">
+                        {r.ticker}
+                        {meus.has(r.ticker) && <span className="ml-1 text-texto-2" title="Na carteira">●</span>}
+                      </td>
+                      <td className="text-texto-2">{r.setor}</td>
+                      <td className="text-right font-medium">{r.score.toLocaleString("pt-BR")}</td>
+                      <td className="text-right">{formatarBRL(r.preco)}</td>
+                      <td className="text-right" title={r.vpData ? `Informe CVM de ${r.vpData}` : undefined}>
+                        {r.vp ? formatarBRL(r.vp) : "—"}
+                      </td>
+                      <td className="text-right">{r.pvp.toFixed(2).replace(".", ",")}</td>
+                      <td className="text-right">{formatarPct(r.dy12m)}</td>
+                      <td className="text-right">{r.mesesPagos}/12</td>
+                      <td className={`text-right ${r.tendencia < -5 ? "text-ruim" : r.tendencia > 5 ? "text-bom" : ""}`}>
+                        {r.tendencia > 0 ? "+" : ""}
+                        {formatarPct(r.tendencia, 0)}
+                      </td>
+                      <td className="max-w-xs truncate text-xs text-aviso-texto" title={r.alertas.join("; ")}>
+                        {r.alertas.join(" · ")}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Cartao>
+        </>
+      )}
+      <details className="rounded-xl border border-borda bg-superficie p-5 text-sm">
+        <summary className="cursor-pointer font-medium">Como o score é calculado</summary>
+        <ul className="mt-3 list-disc space-y-1 pl-5 text-texto-2">
+          <li><strong>DY 12m (40 pts)</strong>: proventos dos últimos 12 meses sobre a cotação, até 14% ao ano.</li>
+          <li><strong>Desconto sobre o VP (25 pts)</strong>: para de subir em P/VP 0,80. Abaixo de 0,70 conta como risco.</li>
+          <li><strong>Consistência (20 pts)</strong>: em quantos dos últimos 12 meses o fundo pagou.</li>
+          <li><strong>Estabilidade (15 pts)</strong>: perde pontos se os proventos variam muito ou caíram nos últimos 6 meses.</li>
+        </ul>
+        <p className="mt-3 text-texto-2">
+          O VP e os proventos vêm do informe mensal entregue pelo fundo à CVM (provento estimado = DY do mês × VP) e são atualizados toda semana. A cotação é a do fechamento do último pregão. Antes de investir, leia o relatório
+          gerencial: vacância, inadimplência, qualidade dos devedores e alavancagem.
+        </p>
+      </details>
+    </div>
+  );
+}
