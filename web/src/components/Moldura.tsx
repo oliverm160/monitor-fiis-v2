@@ -7,10 +7,12 @@ import { formatarDataHora, useMercado } from "@/lib/dados";
 
 const MENU = [
   { href: "/", rotulo: "Carteira" },
+  { href: "/renda", rotulo: "Renda" },
   { href: "/recomendacoes", rotulo: "Recomendações" },
   { href: "/radar", rotulo: "Radar" },
   { href: "/aporte", rotulo: "Aporte" },
   { href: "/fundos", rotulo: "Fundos" },
+  { href: "/comparar", rotulo: "Comparar" },
 ] as const;
 
 // Com trailingSlash, a rota chega como "/radar/"
@@ -90,9 +92,9 @@ export function Indicador({ rotulo, valor, detalhe, tom }: { rotulo: string; val
 
 export function Aviso({ children }: { children: ReactNode }) {
   return (
-    <div role="status" className="rounded-lg bg-aviso-fundo px-4 py-3 text-sm text-aviso-texto">
-      <span aria-hidden>⚠ </span>
-      {children}
+    <div role="status" className="flex gap-2 rounded-lg bg-aviso-fundo px-4 py-3 text-sm text-aviso-texto">
+      <span aria-hidden>⚠</span>
+      <div className="min-w-0">{children}</div>
     </div>
   );
 }

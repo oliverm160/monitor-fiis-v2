@@ -48,8 +48,13 @@ export function useMercado() {
 
 const proventosDe = (f?: FundoMercado): Provento[] => (f?.proventos ?? []).map(([data, valor]) => ({ data, valor }));
 
-/** Os proventos vêm do informe mensal, que chega com 1 a 2 meses de atraso: mede 12 meses a partir do último informe. */
-function referencia(f?: FundoMercado): Date | undefined {
+/**
+ * Fim da janela de 12 meses dos proventos.
+ * Oficiais: o dia em que os dados foram consultados (um fundo que parou de pagar aparece com meses sem provento).
+ * CVM: o informe chega com 1 a 2 meses de atraso, então mede 12 meses a partir do último informe.
+ */
+export function referencia(f?: FundoMercado): Date | undefined {
+  if (f?.proventosAte) return new Date(`${f.proventosAte}T12:00:00Z`);
   const ultimo = f?.proventos.at(-1)?.[0];
   if (!ultimo) return undefined;
   const d = new Date(`${ultimo}T12:00:00Z`);
@@ -125,6 +130,8 @@ export function contextoCarteira(posicoes: Posicao[], porTicker: Map<string, Fun
     carteiraVazia: carteira.length === 0,
   });
 }
+
+export type MesProventos = { mes: string; total: number; porFundo: { ticker: string; valor: number }[] };
 
 export type LinhaCarteira = {
   ticker: string;
@@ -234,6 +241,25 @@ export function montarRadar(fundos: FundoMercado[], hoje = Date.now()): LinhaRad
       };
     })
     .sort((a, b) => b.score - a.score);
+}
+
+/** Proventos recebidos pela carteira em cada mês (últimos 12), com a parte de cada fundo. */
+export function proventosPorMes(linhas: LinhaCarteira[]): MesProventos[] {
+  const mapa = new Map<string, Map<string, number>>();
+  for (const l of linhas)
+    for (const [mes, v] of Object.entries(l.proventosPorMes)) {
+      const m = mapa.get(mes) ?? new Map<string, number>();
+      m.set(l.ticker, (m.get(l.ticker) ?? 0) + v);
+      mapa.set(mes, m);
+    }
+  return [...mapa.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .slice(-12)
+    .map(([mes, m]) => ({
+      mes,
+      total: [...m.values()].reduce((s, v) => s + v, 0),
+      porFundo: [...m.entries()].map(([ticker, valor]) => ({ ticker, valor })).sort((a, b) => b.valor - a.valor),
+    }));
 }
 
 export function pesoPorSetor(linhas: LinhaCarteira[]) {

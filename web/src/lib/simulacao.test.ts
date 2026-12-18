@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { metaDeRenda, projetar, simularCompra } from "./simulacao";
+import { metaDeRenda, projetar, simularCompra, formatarPrazo, mesesAteMeta, projetarCarteira } from "./simulacao";
 
 describe("simularCompra", () => {
   it("compra só cotas inteiras e mostra a sobra", () => {
@@ -47,5 +47,39 @@ describe("projetar", () => {
     const p = projetar({ ...base, aporteMensal: 0, reinvestir: false });
     expect(p.at(-1)!.rendaMensal).toBeCloseTo(10);
     expect(p.at(-1)!.proventosRecebidos).toBeCloseTo(10 * 120);
+  });
+});
+
+describe("projetarCarteira e mesesAteMeta", () => {
+  it("sem aporte e sem reinvestir, a renda fica parada", () => {
+    const p = projetarCarteira({ patrimonio: 10_000, rendaMensal: 100, aporteMensal: 0, meses: 12, reinvestir: false });
+    expect(p).toHaveLength(13);
+    expect(p[12].rendaMensal).toBeCloseTo(100);
+  });
+
+  it("reinvestindo, cresce a juros compostos (1% ao mês por 12 meses)", () => {
+    const p = projetarCarteira({ patrimonio: 10_000, rendaMensal: 100, aporteMensal: 0, meses: 12, reinvestir: true });
+    expect(p[12].patrimonio).toBeCloseTo(10_000 * 1.01 ** 12, 2);
+  });
+
+  it("aporte soma ao patrimônio e ao dinheiro do bolso", () => {
+    const p = projetarCarteira({ patrimonio: 10_000, rendaMensal: 100, aporteMensal: 500, meses: 2, reinvestir: false });
+    expect(p[2].patrimonio).toBe(11_000);
+    expect(p[2].doBolso).toBe(1_000);
+    expect(p[2].rendaMensal).toBeCloseTo(110);
+  });
+
+  it("conta os meses até a meta", () => {
+    expect(mesesAteMeta({ patrimonio: 10_000, rendaMensal: 100, aporteMensal: 0, reinvestir: false, meta: 50 })).toBe(0);
+    // 1% ao mês: precisa de R$ 20 mil; com R$ 1.000 por mês sem reinvestir, 10 meses
+    expect(mesesAteMeta({ patrimonio: 10_000, rendaMensal: 100, aporteMensal: 1_000, reinvestir: false, meta: 200 })).toBe(10);
+    expect(mesesAteMeta({ patrimonio: 10_000, rendaMensal: 100, aporteMensal: 0, reinvestir: false, meta: 200 })).toBeNull();
+  });
+
+  it("formata o prazo", () => {
+    expect(formatarPrazo(0)).toBe("agora");
+    expect(formatarPrazo(1)).toBe("1 mês");
+    expect(formatarPrazo(27)).toBe("2 anos e 3 meses");
+    expect(formatarPrazo(12)).toBe("1 ano");
   });
 });
