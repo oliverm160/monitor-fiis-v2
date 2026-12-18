@@ -25,7 +25,7 @@ export default function Login() {
     const { error } =
       modo === "entrar"
         ? await sb.auth.signInWithPassword({ email, password: senha })
-        : await sb.auth.signUp({ email, password: senha, options: { emailRedirectTo: window.location.origin } });
+        : await sb.auth.signUp({ email, password: senha, options: { emailRedirectTo: `${window.location.origin}${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/` } });
     setEnviando(false);
     if (error) {
       setMsg({ tipo: "erro", texto: traduzir(error.message) });

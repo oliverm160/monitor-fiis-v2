@@ -38,7 +38,9 @@ function Carteira() {
     alertas.push(`${maior.ticker} representa ${formatarPct((maior.saldo / totais.saldo) * 100, 0)} da carteira.`);
   if (linhas.length > 0 && linhas.length < 5) alertas.push("Com menos de 5 FIIs, um único fundo pesa muito na sua renda.");
   const semCotacao = carregandoMercado ? [] : linhas.filter((l) => l.semCotacao).map((l) => l.ticker);
-  if (semCotacao.length) alertas.push(`Sem cotação para ${semCotacao.join(", ")}: usando o preço médio. Confira o código.`);
+  if (semCotacao.length) alertas.push(
+      `Sem cotação ainda para ${semCotacao.join(", ")}: usando o preço médio. A cotação chega na próxima atualização (dias úteis, 18h30). Se não chegar, confira o código.`,
+    );
 
   if (carregando) return <p className="text-sm text-texto-2">Carregando carteira…</p>;
   if (erro) return <Aviso>Não foi possível carregar a carteira: {erro}</Aviso>;

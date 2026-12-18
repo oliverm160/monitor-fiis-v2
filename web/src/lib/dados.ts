@@ -99,8 +99,8 @@ export function useFundos() {
 }
 
 /**
- * Lê do banco a última cotação (job diário) e os proventos mensais (informe da CVM).
- * Fundos sem cotação ainda: pede ao servidor para buscar na hora (ex.: FII recém-adicionado).
+ * Lê do banco a última cotação (job diário no GitHub Actions) e os proventos mensais (informe da CVM).
+ * Um FII recém-adicionado ganha cotação na próxima execução do job.
  */
 export function useMercado(tickers: string[]) {
   const chave = [...new Set(tickers)].sort().join(",");
@@ -130,21 +130,8 @@ export function useMercado(tickers: string[]) {
       for (const d of divs ?? []) mapa.get(d.ticker)?.proventos.push({ data: d.ref_month, valor: Number(d.per_share) });
       return mapa;
     };
-    carregar().then(async (mapa) => {
-      if (!ativo) return;
-      setEstado({ chave, dados: mapa });
-      const semPreco = [...mapa.values()].filter((c) => c.preco === null).map((c) => c.ticker).slice(0, 5);
-      if (semPreco.length === 0) return;
-      const { data } = await supabase().auth.getSession();
-      const r = await fetch("/api/atualizar-cotacao", {
-        method: "POST",
-        headers: { "content-type": "application/json", authorization: `Bearer ${data.session?.access_token ?? ""}` },
-        body: JSON.stringify({ tickers: semPreco }),
-      }).catch(() => null);
-      if (ativo && r?.ok && ((await r.json()) as { gravadas: number }).gravadas > 0) {
-        const novo = await carregar();
-        if (ativo) setEstado({ chave, dados: novo });
-      }
+    carregar().then((mapa) => {
+      if (ativo) setEstado({ chave, dados: mapa });
     });
     return () => {
       ativo = false;
