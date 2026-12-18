@@ -133,6 +133,9 @@ function Cabecalho(p: {
         <Dado rotulo="Provento médio" valor={linha.mediaMensal ? `${formatarBRL(linha.mediaMensal)}/mês` : "—"} />
       </dl>
       <p className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+        <Link href={`/comparar/?t=${fundo.ticker}`} className="font-medium text-serie hover:underline">
+          Comparar com outros →
+        </Link>
         {links.map((l) => (
           <a key={l.href} href={l.href} target="_blank" rel="noopener noreferrer" className="text-serie hover:underline">
             {l.rotulo} ↗
