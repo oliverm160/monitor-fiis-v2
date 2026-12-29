@@ -63,3 +63,29 @@ export function ListaMotivos({ motivos, limite }: { motivos: Motivo[]; limite?: 
     </ul>
   );
 }
+
+/**
+ * Linha de fundo para o celular: a linha inteira é tocável e abre a análise do fundo.
+ * À esquerda o código e uma descrição; à direita os números principais; embaixo, detalhes.
+ */
+export function LinhaToque(p: { ticker: string; sub: ReactNode; direita: ReactNode; abaixo?: ReactNode; marca?: ReactNode; acao?: ReactNode }) {
+  return (
+    <li className="flex items-center">
+      <Link href={hrefFundo(p.ticker)} className="flex min-h-16 min-w-0 flex-1 items-center gap-3 py-3 active:bg-fundo">
+        <div className="min-w-0 flex-1">
+          <p className="flex items-center gap-1.5 font-semibold">
+            {p.ticker}
+            {p.marca}
+          </p>
+          <p className="truncate text-xs text-texto-2">{p.sub}</p>
+          {p.abaixo && <div className="num mt-1 text-xs text-texto-2">{p.abaixo}</div>}
+        </div>
+        <div className="num shrink-0 text-right text-sm">{p.direita}</div>
+        <span className="text-lg text-texto-2" aria-hidden>
+          ›
+        </span>
+      </Link>
+      {p.acao}
+    </li>
+  );
+}

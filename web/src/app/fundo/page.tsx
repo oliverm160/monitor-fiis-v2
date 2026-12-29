@@ -133,12 +133,12 @@ function Cabecalho(p: {
         <Dado rotulo="DY 12 meses" valor={linha.mesesPagos ? formatarPct(linha.dy12m, 1) : "—"} />
         <Dado rotulo="Provento médio" valor={linha.mediaMensal ? `${formatarBRL(linha.mediaMensal)}/mês` : "—"} />
       </dl>
-      <p className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-sm">
-        <Link href={`/comparar/?t=${fundo.ticker}`} className="font-medium text-serie hover:underline">
+      <p className="mt-4 flex flex-wrap gap-2 text-sm sm:gap-x-4 sm:gap-y-1">
+        <Link href={`/comparar/?t=${fundo.ticker}`} className="botao-sec font-medium text-serie sm:min-h-0 sm:border-0 sm:p-0 sm:hover:bg-transparent sm:hover:underline">
           Comparar com outros →
         </Link>
         {links.map((l) => (
-          <a key={l.href} href={l.href} target="_blank" rel="noopener noreferrer" className="text-serie hover:underline">
+          <a key={l.href} href={l.href} target="_blank" rel="noopener noreferrer" className="botao-sec text-serie sm:min-h-0 sm:border-0 sm:p-0 sm:hover:bg-transparent sm:hover:underline">
             {l.rotulo} ↗
           </a>
         ))}
@@ -262,7 +262,7 @@ function Proventos({ fundo, linha }: { fundo: FundoMercado; linha: LinhaRadar })
                 <thead>
                   <tr>
                     <th>Data-com</th>
-                    <th>Data ex</th>
+                    <th className="hidden sm:table-cell">Data ex</th>
                     <th className="text-right">Valor por cota</th>
                     <th className="text-right">Rendimento no mês</th>
                   </tr>
@@ -271,7 +271,7 @@ function Proventos({ fundo, linha }: { fundo: FundoMercado; linha: LinhaRadar })
                   {recentes.map(([data, valor]) => (
                     <tr key={data}>
                       <td>{dataBR(dataCom(data))}</td>
-                      <td className="text-texto-2">{dataBR(data)}</td>
+                      <td className="hidden text-texto-2 sm:table-cell">{dataBR(data)}</td>
                       <td className="text-right">{formatarBRL(valor)}</td>
                       <td className="text-right text-texto-2">{formatarPct((valor / fundo.preco) * 100, 2)}</td>
                     </tr>
@@ -381,13 +381,13 @@ function Simulador({ fundo, linha, cotasAtuais }: { fundo: FundoMercado; linha: 
             <input type="range" min={1} max={30} value={anos} onChange={(e) => setAnos(Number(e.target.value))} className="mt-3 w-full accent-[var(--serie-1)]" />
           </label>
           <label className="flex items-center gap-2 self-end pb-2 text-sm">
-            <input type="checkbox" checked={reinvestir} onChange={(e) => setReinvestir(e.target.checked)} />
+            <input type="checkbox" checked={reinvestir} onChange={(e) => setReinvestir(e.target.checked)} className="h-5 w-5 accent-[var(--serie-1)]" />
             Reinvestir os proventos
           </label>
         </div>
         {fim && (
           <>
-            <div className="mt-5 grid gap-4 sm:grid-cols-3">
+            <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
               <Indicador rotulo={`Renda mensal em ${anos} anos`} valor={formatarBRL(fim.rendaMensal)} detalhe={`${fim.cotas.toLocaleString("pt-BR")} cotas`} />
               <Indicador rotulo="Patrimônio" valor={formatarBRL(fim.patrimonio)} detalhe={`você colocou ${formatarBRL(fim.investidoDoBolso)}`} />
               <Indicador rotulo="Proventos recebidos" valor={formatarBRL(fim.proventosRecebidos)} detalhe={reinvestir ? "todos reinvestidos" : "sacados"} />
@@ -397,7 +397,7 @@ function Simulador({ fundo, linha, cotasAtuais }: { fundo: FundoMercado; linha: 
                 <thead>
                   <tr>
                     <th>Ano</th>
-                    <th className="text-right">Cotas</th>
+                    <th className="hidden text-right sm:table-cell">Cotas</th>
                     <th className="text-right">Você colocou</th>
                     <th className="text-right">Patrimônio</th>
                     <th className="text-right">Renda por mês</th>
@@ -407,7 +407,7 @@ function Simulador({ fundo, linha, cotasAtuais }: { fundo: FundoMercado; linha: 
                   {anosMostrados.map((p) => (
                     <tr key={p.ano}>
                       <td>{p.ano === 0 ? "Hoje" : `${p.ano}º`}</td>
-                      <td className="text-right">{p.cotas.toLocaleString("pt-BR")}</td>
+                      <td className="hidden text-right sm:table-cell">{p.cotas.toLocaleString("pt-BR")}</td>
                       <td className="text-right">{formatarBRL(p.investidoDoBolso)}</td>
                       <td className="text-right">{formatarBRL(p.patrimonio)}</td>
                       <td className="text-right font-medium">{formatarBRL(p.rendaMensal)}</td>

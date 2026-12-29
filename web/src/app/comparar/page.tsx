@@ -95,12 +95,12 @@ function Comparador() {
       <Cartao titulo={`Fundos escolhidos (${colunas.length} de ${MAXIMO})`}>
         <div className="flex flex-wrap items-center gap-2">
           {colunas.map((c) => (
-            <span key={c.fundo.ticker} className="inline-flex items-center gap-1 rounded-lg border border-borda py-1 pr-1 pl-3 text-sm font-medium">
+            <span key={c.fundo.ticker} className="inline-flex items-center gap-1 rounded-xl border border-borda py-0.5 pr-0.5 pl-3 text-sm font-medium sm:rounded-lg sm:py-1 sm:pr-1">
               {c.fundo.ticker}
               <button
                 type="button"
                 onClick={() => ir(tickers.filter((t) => t !== c.fundo.ticker))}
-                className="grid h-6 w-6 place-items-center rounded-md text-texto-2 hover:bg-fundo hover:text-texto"
+                className="grid h-9 w-9 place-items-center rounded-lg text-lg text-texto-2 hover:bg-fundo hover:text-texto sm:h-6 sm:w-6 sm:text-base"
                 aria-label={`Tirar ${c.fundo.ticker} da comparação`}
               >
                 ×
@@ -270,7 +270,7 @@ function Tabela({ colunas, melhores, dyMinimo }: { colunas: Coluna[]; melhores: 
         <table className="tabela w-full text-sm">
           <thead>
             <tr>
-              <th className="w-56">Critério</th>
+              <th className="sticky left-0 z-10 w-56 bg-superficie">Critério</th>
               {colunas.map((c) => (
                 <th key={c.fundo.ticker} className="text-right">
                   <LinkFundo ticker={c.fundo.ticker} className="text-sm font-semibold text-texto hover:underline" />
@@ -282,12 +282,14 @@ function Tabela({ colunas, melhores, dyMinimo }: { colunas: Coluna[]; melhores: 
             <tbody key={g.titulo}>
               <tr>
                 <td colSpan={colunas.length + 1} className="bg-fundo text-xs font-semibold tracking-wide text-texto-2 uppercase">
+                  <span className="sticky left-3">
                   {g.titulo}
+                  </span>
                 </td>
               </tr>
               {g.linhas.map((l) => (
                 <tr key={l.rotulo}>
-                  <td className="text-texto-2" title={l.dica}>
+                  <td className="sticky left-0 z-10 max-w-36 bg-superficie whitespace-normal text-texto-2 sm:max-w-none" title={l.dica}>
                     {l.rotulo}
                     {l.dica && <span className="sr-only"> ({l.dica})</span>}
                   </td>
@@ -310,7 +312,10 @@ function Tabela({ colunas, melhores, dyMinimo }: { colunas: Coluna[]; melhores: 
           ))}
         </table>
       </div>
-      <p className="mt-3 text-xs text-texto-2">✓ = melhor entre os fundos comparados. Passe o mouse no nome do critério para ver o que ele mede.</p>
+      <p className="mt-3 text-xs text-texto-2">
+        ✓ = melhor entre os fundos comparados. <span className="sm:hidden">Deslize a tabela para o lado para ver todos os fundos.</span>
+        <span className="hidden sm:inline">Passe o mouse no nome do critério para ver o que ele mede.</span>
+      </p>
     </Cartao>
   );
 }

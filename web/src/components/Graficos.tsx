@@ -20,7 +20,7 @@ export function BarrasMensais({ meses }: { meses: Mes[] }) {
   return (
     <div>
       <div className="mb-2 flex justify-end">
-        <button onClick={() => setTabela(!tabela)} className="text-xs text-texto-2 underline-offset-2 hover:underline">
+        <button onClick={() => setTabela(!tabela)} className="-my-2 py-2 text-xs text-texto-2 underline-offset-2 hover:underline">
           {tabela ? "Ver gráfico" : "Ver como tabela"}
         </button>
       </div>
@@ -151,7 +151,7 @@ export function LinhaMensal({ pontos, formatar = formatarBRL }: { pontos: { mes:
   return (
     <div>
       <div className="mb-2 flex justify-end">
-        <button onClick={() => setTabela(!tabela)} className="text-xs text-texto-2 underline-offset-2 hover:underline">
+        <button onClick={() => setTabela(!tabela)} className="-my-2 py-2 text-xs text-texto-2 underline-offset-2 hover:underline">
           {tabela ? "Ver gráfico" : "Ver como tabela"}
         </button>
       </div>

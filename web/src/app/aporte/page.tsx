@@ -1,6 +1,6 @@
 "use client";
 
-import { LinkFundo } from "@/components/Fundo";
+import { LinhaToque, LinkFundo } from "@/components/Fundo";
 import { useMemo, useState } from "react";
 import { Filtros } from "@/components/Filtros";
 import { Aviso, Cartao, Indicador, Moldura } from "@/components/Moldura";
@@ -76,13 +76,28 @@ function Aporte() {
         <Aviso>Nenhum fundo cabe nesse valor com os filtros atuais.</Aviso>
       ) : (
         <>
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
             <Indicador rotulo="Valor utilizado" valor={formatarBRL(gasto)} />
             <Indicador rotulo="Sobra" valor={formatarBRL(v - gasto)} />
             <Indicador rotulo="Renda mensal extra" valor={formatarBRL(extra)} detalhe={`${formatarBRL(extra * 12)} por ano, se os proventos se mantiverem`} />
           </div>
           <Cartao titulo="Sugestão de compra">
-            <div className="-mx-5 overflow-x-auto">
+            <ul className="-my-1 divide-y divide-grade sm:hidden">
+              {plano.map((l) => (
+                <LinhaToque
+                  key={l.ticker}
+                  ticker={l.ticker}
+                  sub={`${l.setor} · ${l.cotas} cotas de ${formatarBRL(l.preco)}`}
+                  direita={
+                    <>
+                      <p className="font-medium">{formatarBRL(l.valor)}</p>
+                      <p className="text-xs text-bom">+{formatarBRL(l.rendaExtra)}/mês</p>
+                    </>
+                  }
+                />
+              ))}
+            </ul>
+            <div className="-mx-5 hidden overflow-x-auto sm:block">
               <table className="tabela num w-full text-sm">
                 <thead>
                   <tr>

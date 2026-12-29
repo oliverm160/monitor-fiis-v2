@@ -1,7 +1,7 @@
 "use client";
 
 import { CartaoBackup, ImportarDoLink } from "@/components/Backup";
-import { LinkFundo } from "@/components/Fundo";
+import { LinhaToque, LinkFundo } from "@/components/Fundo";
 import { useMemo, useState, type FormEvent } from "react";
 import { BarrasHorizontais, BarrasMensais } from "@/components/Graficos";
 import { Aviso, Cartao, Indicador, Moldura } from "@/components/Moldura";
@@ -60,7 +60,7 @@ function Carteira() {
         </Cartao>
       ) : (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
             <Indicador rotulo="Total investido" valor={formatarBRL(totais.investido)} />
             <Indicador
               rotulo="Patrimônio atual"
@@ -97,7 +97,43 @@ function Carteira() {
           </div>
 
           <Cartao titulo="Posições" acao={<AcoesCsv linhas={linhas} onImportar={salvar} />}>
-            <div className="-mx-5 overflow-x-auto">
+            <ul className="-my-1 divide-y divide-grade sm:hidden">
+              {linhas.map((l) => (
+                <LinhaToque
+                  key={l.ticker}
+                  ticker={l.ticker}
+                  sub={`${l.cotas} cotas · ${l.setor}`}
+                  direita={
+                    <>
+                      <p className="font-medium">{carregandoMercado ? "…" : formatarBRL(l.saldo)}</p>
+                      <p className={`text-xs ${l.lucro >= 0 ? "text-bom" : "text-ruim"}`}>
+                        {l.lucro >= 0 ? "▲" : "▼"} {formatarPct(l.rentab)}
+                      </p>
+                    </>
+                  }
+                  abaixo={
+                    <>
+                      {formatarBRL(l.rendaMensal)}/mês · DY {formatarPct(l.dy12m, 1)}
+                      {l.numeroMagico > 0 && (l.cotas >= l.numeroMagico ? " · nº mágico ✓" : ` · faltam ${l.numeroMagico - l.cotas} p/ nº mágico`)}
+                    </>
+                  }
+                  acao={
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditando(l);
+                        requestAnimationFrame(() => document.getElementById("form-posicao")?.scrollIntoView({ behavior: "smooth", block: "center" }));
+                      }}
+                      className="ml-1 grid h-11 w-11 shrink-0 place-items-center rounded-full text-serie active:bg-fundo"
+                      aria-label={`Editar ${l.ticker}`}
+                    >
+                      ✎
+                    </button>
+                  }
+                />
+              ))}
+            </ul>
+            <div className="-mx-5 hidden overflow-x-auto sm:block">
               <table className="tabela num w-full text-sm">
                 <thead>
                   <tr>
@@ -150,6 +186,7 @@ function Carteira() {
             </div>
           </Cartao>
 
+          <div id="form-posicao" className="scroll-mt-20" />
           <Cartao titulo={editando ? `Editar ${editando.ticker}` : "Adicionar ou atualizar FII"}>
             <FormPosicao
               key={editando?.ticker ?? "novo"}

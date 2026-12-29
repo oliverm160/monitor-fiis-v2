@@ -72,7 +72,7 @@ function Renda() {
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <Indicador rotulo="Renda por mês" valor={formatarBRL(renda)} detalhe="média dos últimos 12 meses" />
         <Indicador rotulo="Próximos 12 meses" valor={formatarBRL(renda * 12)} detalhe="se os fundos pagarem a média" />
         <Indicador rotulo="Rendimento da carteira" valor={`${formatarPct(rendimentoAno, 1)} ao ano`} detalhe={`sobre ${formatarBRL(patrimonio)} de hoje`} />
@@ -172,7 +172,7 @@ function Renda() {
             <thead>
               <tr>
                 <th>Em</th>
-                <th className="text-right">Você terá colocado</th>
+                <th className="hidden text-right sm:table-cell">Você terá colocado</th>
                 <th className="text-right">Patrimônio</th>
                 <th className="text-right">Renda por mês</th>
               </tr>
@@ -187,8 +187,9 @@ function Renda() {
                     <td>
                       {a} {a === 1 ? "ano" : "anos"}
                       {a === anoMeta && <span className="ml-2 text-xs font-medium text-bom">meta</span>}
+                      <span className="block text-xs text-texto-2 sm:hidden">+ {formatarBRL(p.doBolso)} seus</span>
                     </td>
-                    <td className="text-right">+ {formatarBRL(p.doBolso)}</td>
+                    <td className="hidden text-right sm:table-cell">+ {formatarBRL(p.doBolso)}</td>
                     <td className="text-right">{formatarBRL(p.patrimonio)}</td>
                     <td className={`text-right font-medium ${bateu ? "text-bom" : ""}`}>{formatarBRL(p.rendaMensal)}</td>
                   </tr>
