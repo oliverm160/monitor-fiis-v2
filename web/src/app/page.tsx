@@ -4,6 +4,7 @@ import { CartaoBackup, ImportarDoLink } from "@/components/Backup";
 import { LinhaToque, LinkFundo } from "@/components/Fundo";
 import Link from "next/link";
 import { useMemo, useState, type FormEvent } from "react";
+import { CartaoComparativo } from "@/components/Comparativo";
 import { BarrasHorizontais, BarrasMensais } from "@/components/Graficos";
 import { Aviso, Cartao, Indicador, Moldura } from "@/components/Moldura";
 import { formatarBRL, formatarPct } from "@/lib/analise";
@@ -22,7 +23,7 @@ export default function PaginaCarteira() {
 
 function Carteira() {
   const { posicoes, carregando, salvar, remover, comOperacoes } = useCarteira();
-  const { porTicker, carregando: carregandoMercado, erro } = useMercado();
+  const { porTicker, carregando: carregandoMercado, erro, indices } = useMercado();
   const [editando, setEditando] = useState<LinhaCarteira | null>(null);
 
   const linhas = useMemo(() => montarCarteira(posicoes, porTicker), [posicoes, porTicker]);
@@ -108,6 +109,8 @@ function Carteira() {
               />
             </Cartao>
           </div>
+
+          <CartaoComparativo posicoes={posicoes} porTicker={porTicker} indices={indices} />
 
           <Cartao titulo="Posições" acao={<AcoesCsv linhas={linhas} onImportar={salvar} />}>
             <ul className="-my-1 divide-y divide-grade sm:hidden">

@@ -42,6 +42,7 @@ export function useMercado() {
     fundos: estado.mercado?.fundos ?? [],
     porTicker,
     geradoEm: estado.mercado?.geradoEm ?? null,
+    indices: estado.mercado?.indices,
     carregando: !estado.mercado && !estado.erro,
     erro: estado.erro,
   };

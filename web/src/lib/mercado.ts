@@ -20,6 +20,7 @@ export type FundoMercado = {
   fonteProventos: "oficial" | "cvm" | null;
   proventosAte: string | null; // dados oficiais: dia em que foram consultados (fim da janela de 12 meses)
   historicoVP: [string, number][]; // [mês, VP por cota] dos últimos 13 informes
+  historicoPreco: [string, number][]; // [AAAA-MM, fechamento do mês] dos últimos 2 anos (Yahoo)
   cnpj: string | null;
   inicio: string | null;
   gestao: string | null;
@@ -28,7 +29,10 @@ export type FundoMercado = {
   composicao: { papel: number; imoveis: number; fundos: number } | null; // % de cada tipo de ativo
 };
 
-export type Mercado = { geradoEm: string; fundos: FundoMercado[] };
+/** Índices para comparação: IFIX (fechamento mensal do XFIX11, que reinveste os proventos) e CDI (% no mês). */
+export type Indices = { ifix: [string, number][]; cdi: [string, number][] };
+
+export type Mercado = { geradoEm: string; fundos: FundoMercado[]; indices?: Indices };
 
 export type CotacaoBolsa = { ticker: string; nome: string; preco: number; volume: number | null; tipo: string };
 
@@ -72,6 +76,8 @@ export function montarMercado(
   cotacoes: CotacaoBolsa[],
   agora = new Date(),
   oficiais: Map<string, [string, number][]> = new Map(),
+  precos: Map<string, [string, number][]> = new Map(),
+  indices?: Indices,
 ): Mercado {
   const cvm = new Map(informe.vps.map((v) => [v.ticker, v]));
   const corte = new Date(agora);
@@ -108,6 +114,7 @@ export function montarMercado(
       fonteProventos: fonte,
       proventosAte: fonte === "oficial" ? agora.toISOString().slice(0, 10) : null,
       historicoVP: (v?.historicoVP ?? []).slice(-13).map((h): [string, number] => [h.mes, arred(h.vp, 4)]),
+      historicoPreco: (precos.get(c.ticker) ?? []).filter(([m]) => m >= desde),
       cnpj: v?.cnpj ?? null,
       inicio: v?.inicio ?? null,
       gestao: v?.gestao ?? null,
@@ -116,5 +123,5 @@ export function montarMercado(
       composicao: percentuais(v?.composicao ?? null),
     };
   });
-  return { geradoEm: agora.toISOString(), fundos: fundos.sort((a, b) => a.ticker.localeCompare(b.ticker)) };
+  return { geradoEm: agora.toISOString(), fundos: fundos.sort((a, b) => a.ticker.localeCompare(b.ticker)), ...(indices ? { indices } : {}) };
 }
