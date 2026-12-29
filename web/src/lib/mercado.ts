@@ -1,7 +1,13 @@
 // Monta o arquivo de dados de mercado (public/dados/mercado.json) que o site lê.
 // É gerado pelo GitHub Actions a cada publicação: não há banco de dados nem servidor.
-import { vpHa12Meses, type InformeCVM } from "./cvm";
+import { vpHa12Meses, type Divida, type InformeCVM } from "./cvm";
+import type { Imoveis } from "./imoveis";
 import { classificarSetor } from "./setores";
+
+const pct1 = (v: number, base: number) => Math.round((v / base) * 1000) / 10;
+function pctDivida(d: Divida, pl: number) {
+  return { pct: pct1(d.total, pl), aquisicao: pct1(d.aquisicao, pl), cri: pct1(d.cri, pl) };
+}
 
 export type FundoMercado = {
   ticker: string;
@@ -27,6 +33,8 @@ export type FundoMercado = {
   administrador: string | null;
   taxaAdm: number | null; // % ao ano
   composicao: { papel: number; imoveis: number; fundos: number } | null; // % de cada tipo de ativo
+  imoveis: Imoveis | null; // vacância e inadimplência (informe trimestral da CVM)
+  divida: { pct: number; aquisicao: number; cri: number } | null; // obrigações em % do patrimônio
 };
 
 /** Índices para comparação: IFIX (fechamento mensal do XFIX11, que reinveste os proventos) e CDI (% no mês). */
@@ -78,6 +86,7 @@ export function montarMercado(
   oficiais: Map<string, [string, number][]> = new Map(),
   precos: Map<string, [string, number][]> = new Map(),
   indices?: Indices,
+  imoveis: Map<string, Imoveis> = new Map(),
 ): Mercado {
   const cvm = new Map(informe.vps.map((v) => [v.ticker, v]));
   const corte = new Date(agora);
@@ -121,6 +130,8 @@ export function montarMercado(
       administrador: v?.administrador ?? null,
       taxaAdm: v?.taxaAdmAno ?? null,
       composicao: percentuais(v?.composicao ?? null),
+      imoveis: (v && imoveis.get(v.cnpj)) || null,
+      divida: v?.divida && v.patrimonio > 0 ? pctDivida(v.divida, v.patrimonio) : null,
     };
   });
   return { geradoEm: agora.toISOString(), fundos: fundos.sort((a, b) => a.ticker.localeCompare(b.ticker)), ...(indices ? { indices } : {}) };

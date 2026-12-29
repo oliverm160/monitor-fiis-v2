@@ -17,7 +17,11 @@ export type VPFundo = {
   gestao: string | null; // "Ativa" ou "Passiva"
   administrador: string | null;
   taxaAdmAno: number | null; // despesa com taxa de administração, % do patrimônio ao ano
+  divida: Divida | null; // obrigações do fundo no último informe (R$)
 };
+
+/** Obrigações (R$): total sem proventos e taxas a pagar; compra de imóveis a prazo; CRI emitidos pelo fundo. */
+export type Divida = { total: number; aquisicao: number; cri: number };
 
 /** Valores (R$) aplicados em cada tipo de ativo. */
 export type Composicao = { papel: number; imoveis: number; fundos: number };
@@ -97,7 +101,7 @@ export function extrairInforme(
       });
   }
 
-  const composicaoPorCnpj = new Map<string, { data: string; versao: number; c: Composicao }>();
+  const composicaoPorCnpj = new Map<string, { data: string; versao: number; c: Composicao; d: Divida }>();
   const soma = (l: Record<string, string>, cols: string[]) => cols.reduce((s, c) => s + (num(l[c] ?? "") || 0), 0);
   for (const l of ativoPassivo) {
     const cnpj = coluna(l, "CNPJ_Fundo_Classe", "CNPJ_Fundo");
@@ -112,6 +116,12 @@ export function extrairInforme(
         papel: soma(l, ["CRI", "CRI_CRA", "LCI", "LCI_LCA", "LIG", "Letras_Hipotecarias", "Debentures", "Notas_Promissorias"]),
         imoveis: soma(l, ["Direitos_Bens_Imoveis", "Acoes_Sociedades_Atividades_FII", "Cotas_Sociedades_Atividades_FII"]),
         fundos: soma(l, ["FII"]),
+      },
+      // Passivo sem o que é do dia a dia (proventos e taxas a pagar): o que sobra são dívidas e obrigações de verdade
+      d: {
+        total: Math.max(0, soma(l, ["Total_Passivo"]) - soma(l, ["Rendimentos_Distribuir", "Taxa_Administracao_Pagar", "Taxa_Performance_Pagar"])),
+        aquisicao: soma(l, ["Obrigacoes_Aquisicao_Imoveis"]),
+        cri: soma(l, ["Obrigacoes_Securitizacao_Recebiveis"]),
       },
     });
   }
@@ -179,6 +189,7 @@ export function extrairInforme(
       gestao: cad?.gestao || null,
       administrador: cad?.administrador || null,
       taxaAdmAno: taxaAnual(meses.map(([, m]) => m.taxaAdm)),
+      divida: composicaoPorCnpj.get(e.cnpj)?.d ?? null,
     });
     for (const [i, [data, m]] of meses.entries()) {
       if (m.dy === null || !Number.isFinite(m.dy)) continue;

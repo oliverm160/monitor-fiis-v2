@@ -283,6 +283,9 @@ export type LinhaRadar = {
   volume: number | null;
   vpVar12m: number | null;
   informeAtrasado: boolean;
+  vacancia: number | null; // % (informe trimestral; null se não há imóveis ou o dado não bate)
+  inadimplencia: number | null;
+  dividaPct: number | null; // obrigações em % do patrimônio
   score: number;
   alertas: string[];
 };
@@ -317,6 +320,9 @@ export function montarRadar(fundos: FundoMercado[], hoje = Date.now()): LinhaRad
         volume: f.volume,
         vpVar12m: vp && f.vp12m ? (vp / f.vp12m - 1) * 100 : null,
         informeAtrasado,
+        vacancia: f.imoveis && !f.imoveis.duvidoso ? f.imoveis.vacancia : null,
+        inadimplencia: f.imoveis && !f.imoveis.duvidoso ? f.imoveis.inadimplencia : null,
+        dividaPct: f.divida?.pct ?? null,
         score: calcularScore(m.dy12m, pvp, m.mesesPagos, m.tendenciaPct, m.cv),
         alertas,
       };

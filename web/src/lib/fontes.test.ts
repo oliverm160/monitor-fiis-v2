@@ -150,6 +150,7 @@ describe("arquivo de mercado", () => {
     gestao: "Ativa",
     administrador: "ADMINISTRADORA X",
     taxaAdmAno: 0.9,
+    divida: { total: 50_000_000, aquisicao: 30_000_000, cri: 0 },
   };
   const informe = {
     vps: [vp],
@@ -183,6 +184,8 @@ describe("arquivo de mercado", () => {
       gestao: "Ativa",
       taxaAdm: 0.9,
       composicao: { papel: 71, imoveis: 16, fundos: 13 },
+      divida: { pct: 1, aquisicao: 0.6, cri: 0 }, // R$ 50 mi de R$ 5 bi
+      imoveis: null,
     });
   });
   it("fundo sem informe entra só com a cotação", () => {

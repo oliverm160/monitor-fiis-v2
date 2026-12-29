@@ -499,6 +499,9 @@ function RaioX({ fundo, linha }: { fundo: FundoMercado; linha: LinhaRadar }) {
         )}
       </Cartao>
       <div className="lg:col-span-3">
+        <ImoveisDividas fundo={fundo} />
+      </div>
+      <div className="lg:col-span-3">
         <Cartao titulo="Raio-X">
           <dl className="num grid grid-cols-2 gap-x-4 gap-y-5 sm:grid-cols-3 lg:grid-cols-6">
             <Dado rotulo="VP por cota" valor={fundo.vp ? formatarBRL(fundo.vp) : "—"} detalhe={`informe de ${mesAno(fundo.vpData)}`} />
@@ -514,6 +517,93 @@ function RaioX({ fundo, linha }: { fundo: FundoMercado; linha: LinhaRadar }) {
         </Cartao>
       </div>
     </div>
+  );
+}
+
+// ---------- Imóveis e dívidas ----------
+
+const trimestre = (data: string) => `${Math.ceil(Number(data.slice(5, 7)) / 3)}º trimestre de ${data.slice(0, 4)}`;
+
+function Faixa({ valor, limites, textos }: { valor: number; limites: [number, number]; textos: [string, string, string] }) {
+  const i = valor >= limites[1] ? 2 : valor >= limites[0] ? 1 : 0;
+  const cor = ["text-bom", "text-aviso-texto", "text-ruim"][i];
+  const icone = ["●", "▲", "▲"][i];
+  return (
+    <span className={`text-xs ${cor}`}>
+      {icone} {textos[i]}
+    </span>
+  );
+}
+
+function ImoveisDividas({ fundo }: { fundo: FundoMercado }) {
+  const im = fundo.imoveis ?? null;
+  const dv = fundo.divida ?? null;
+  const ok = im && !im.duvidoso;
+  const subiu = ok && im.vacancia !== null && im.anterior?.vacancia != null ? im.vacancia - im.anterior.vacancia : null;
+  return (
+    <Cartao titulo="Imóveis e dívidas">
+      <dl className="num grid grid-cols-1 gap-x-6 gap-y-5 sm:grid-cols-3">
+        <div>
+          <dt className="text-xs text-texto-2">Vacância</dt>
+          {ok && im.vacancia !== null ? (
+            <>
+              <dd className="mt-0.5 text-xl font-semibold">{formatarPct(im.vacancia, 1)}</dd>
+              <dd>
+                <Faixa valor={im.vacancia} limites={[5, 15]} textos={["Imóveis quase todos alugados", "Acima do normal: confira o motivo", "Muitos imóveis vagos"]} />
+              </dd>
+              <dd className="text-xs text-texto-2">
+                {im.quantidade} {im.quantidade === 1 ? "imóvel" : "imóveis"} · {trimestre(im.data)}
+                {subiu !== null && Math.abs(subiu) >= 1 && ` · ${subiu > 0 ? "subiu" : "caiu"} de ${formatarPct(im.anterior!.vacancia!, 1)}`}
+              </dd>
+            </>
+          ) : (
+            <dd className="mt-0.5 text-sm text-texto-2">
+              {im?.duvidoso
+                ? "O fundo preencheu o informe da CVM de um jeito que não bate (parece ter informado a ocupação no lugar da vacância). Veja no relatório gerencial."
+                : fundo.setor === "Papel (CRI)" || fundo.setor === "Fundo de Fundos" || fundo.setor === "Fiagro"
+                  ? "Não se aplica: o fundo não tem imóveis próprios para alugar."
+                  : "Sem imóveis prontos para renda no informe trimestral."}
+            </dd>
+          )}
+        </div>
+        <div>
+          <dt className="text-xs text-texto-2">Inadimplência</dt>
+          {ok && im.inadimplencia !== null ? (
+            <>
+              <dd className="mt-0.5 text-xl font-semibold">{formatarPct(im.inadimplencia, 1)}</dd>
+              <dd>
+                <Faixa valor={im.inadimplencia} limites={[2, 5]} textos={["Inquilinos pagando em dia", "Alguns inquilinos atrasando", "Muito aluguel sem pagar"]} />
+              </dd>
+              <dd className="text-xs text-texto-2">do aluguel que deveria ter entrado</dd>
+            </>
+          ) : (
+            <dd className="mt-0.5 text-sm text-texto-2">—</dd>
+          )}
+        </div>
+        <div>
+          <dt className="text-xs text-texto-2">Dívidas e obrigações</dt>
+          {dv ? (
+            <>
+              <dd className="mt-0.5 text-xl font-semibold">{formatarPct(dv.pct, 0)} do patrimônio</dd>
+              <dd>
+                <Faixa valor={dv.pct} limites={[20, 40]} textos={["Pouca dívida", "Endividamento moderado", "Endividamento alto"]} />
+              </dd>
+              {(dv.aquisicao > 0 || dv.cri > 0) && (
+                <dd className="text-xs text-texto-2">
+                  {[dv.aquisicao > 0 && `imóveis comprados a prazo ${formatarPct(dv.aquisicao, 0)}`, dv.cri > 0 && `CRI emitidos pelo fundo ${formatarPct(dv.cri, 0)}`].filter(Boolean).join(" · ")}
+                </dd>
+              )}
+            </>
+          ) : (
+            <dd className="mt-0.5 text-sm text-texto-2">—</dd>
+          )}
+        </div>
+      </dl>
+      <p className="mt-4 text-xs text-texto-2">
+        Dados que o próprio fundo envia à CVM: vacância e inadimplência no informe trimestral (média pela área dos imóveis prontos para renda), dívidas no informe mensal
+        (passivo sem os proventos e taxas a pagar). Dívida alta não é sempre ruim, mas parte do aluguel vai para as parcelas e o risco cresce se os juros subirem.
+      </p>
+    </Cartao>
   );
 }
 

@@ -5,6 +5,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { baixarInformeCVM, juntarInformes } from "../src/lib/cvm";
+import { baixarImoveisCVM, juntarImoveis, type Imoveis } from "../src/lib/imoveis";
 import { baixarCdi, baixarIfix } from "../src/lib/indices";
 import { interpretarListaBrapi, montarMercado, type Indices } from "../src/lib/mercado";
 import { baixarDividendos } from "../src/lib/yahoo";
@@ -41,19 +42,7 @@ const cotacoes = await comTentativas("brapi", async () => {
   return lista;
 });
 
-// Proventos oficiais (Yahoo Finance). Se falhar, o site usa a estimativa da CVM: não interrompe a publicação.
-let oficiais = new Map<string, [string, number][]>();
-let precos = new Map<string, [string, number][]>();
-try {
-  const r = await baixarDividendos(cotacoes.map((c) => c.ticker));
-  oficiais = r.dados;
-  precos = r.precos;
-  console.log(`Proventos oficiais: ${r.dados.size} fundos, ${r.falhas} falhas`, r.falhas ? r.erros : "");
-} catch (e) {
-  console.warn("Proventos oficiais indisponíveis, usando a estimativa da CVM:", e);
-}
-
-// IFIX e CDI para a comparação da carteira. Opcionais: sem eles o site só esconde a comparação.
+// IFIX e CDI para a comparação da carteira (antes dos proventos, para não pegar o limite de pedidos do Yahoo). Opcionais: sem eles o site só esconde a comparação.
 let indices: Indices | undefined;
 try {
   const desde = new Date(hoje);
@@ -68,7 +57,30 @@ try {
   console.warn("Índices indisponíveis, a comparação com IFIX e CDI fica de fora:", e);
 }
 
-const mercado = montarMercado(informe, cotacoes, hoje, oficiais, precos, indices);
+// Proventos oficiais (Yahoo Finance). Se falhar, o site usa a estimativa da CVM: não interrompe a publicação.
+let oficiais = new Map<string, [string, number][]>();
+let precos = new Map<string, [string, number][]>();
+try {
+  const r = await baixarDividendos(cotacoes.map((c) => c.ticker));
+  oficiais = r.dados;
+  precos = r.precos;
+  console.log(`Proventos oficiais: ${r.dados.size} fundos, ${r.falhas} falhas`, r.falhas ? r.erros : "");
+} catch (e) {
+  console.warn("Proventos oficiais indisponíveis, usando a estimativa da CVM:", e);
+}
+
+// Vacância e inadimplência (informe trimestral da CVM). Opcional: sem ele a página do fundo só não mostra esses números.
+let imoveis = new Map<string, Imoveis>();
+for (const a of [ano - 1, ano]) {
+  try {
+    imoveis = juntarImoveis(imoveis, await comTentativas(`CVM trimestral ${a}`, () => baixarImoveisCVM(a)));
+  } catch (e) {
+    console.warn(`Informe trimestral de ${a} indisponível:`, e instanceof Error ? e.message : e);
+  }
+}
+console.log(`Imóveis (vacância): ${imoveis.size} fundos`);
+
+const mercado = montarMercado(informe, cotacoes, hoje, oficiais, precos, indices, imoveis);
 mkdirSync(dirname(destino), { recursive: true });
 writeFileSync(destino, JSON.stringify(mercado));
 const comVP = mercado.fundos.filter((f) => f.vp).length;

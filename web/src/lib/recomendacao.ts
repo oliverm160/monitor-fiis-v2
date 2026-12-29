@@ -10,6 +10,7 @@
 //  4. Patrimônio: o VP por cota se manteve ou cresceu em 12 meses.
 //  5. Porte e liquidez: patrimônio líquido e número de cotistas.
 //  6. Carteira: não concentrar demais em um fundo ou em um setor.
+//  7. Imóveis e dívidas: vacância, inadimplência (informe trimestral) e obrigações em % do patrimônio.
 
 export type DadosFundo = {
   ticker: string;
@@ -25,6 +26,9 @@ export type DadosFundo = {
   cotistas: number | null;
   vpVar12m: number | null; // % de variação do VP por cota em 12 meses
   informeAtrasado: boolean;
+  vacancia?: number | null; // % dos imóveis vagos
+  inadimplencia?: number | null; // % do aluguel não pago
+  dividaPct?: number | null; // dívidas e obrigações em % do patrimônio
 };
 
 export type ContextoCarteira = {
@@ -111,6 +115,21 @@ export function motivosDoFundo(f: DadosFundo, c: Criterios = CRITERIOS_PADRAO): 
   if (f.cotistas !== null && f.cotistas < 50_000) add("atencao", `Só ${milhares(f.cotistas)} cotistas: pode ser difícil vender rápido`);
   if (f.patrimonio !== null && f.patrimonio >= 1e9 && f.cotistas !== null && f.cotistas >= 100_000)
     add("positivo", `Fundo grande e líquido (${reais(f.patrimonio)}, ${milhares(f.cotistas)} cotistas)`);
+
+  // 7. Imóveis e dívidas
+  if (f.vacancia != null) {
+    if (f.vacancia >= 30) add("grave", `Vacância de ${pct(f.vacancia)}: boa parte dos imóveis está vazia e sem render aluguel`);
+    else if (f.vacancia >= 15) add("atencao", `Vacância de ${pct(f.vacancia)}: muitos imóveis vagos`);
+    else if (f.vacancia <= 5) add("positivo", `Imóveis quase todos alugados (vacância de ${pct(f.vacancia)})`);
+  }
+  if (f.inadimplencia != null) {
+    if (f.inadimplencia >= 10) add("grave", `Inadimplência de ${pct(f.inadimplencia)}: inquilinos deixando de pagar`);
+    else if (f.inadimplencia >= 5) add("atencao", `Inadimplência de ${pct(f.inadimplencia)} dos aluguéis`);
+  }
+  if (f.dividaPct != null) {
+    if (f.dividaPct >= 80) add("grave", `Dívidas e obrigações de ${pct(f.dividaPct, 0)} do patrimônio: endividamento muito alto`);
+    else if (f.dividaPct >= 40) add("atencao", `Dívidas e obrigações de ${pct(f.dividaPct, 0)} do patrimônio: parte do aluguel vai para pagar parcelas`);
+  }
 
   return m;
 }
