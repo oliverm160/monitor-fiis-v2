@@ -6,9 +6,17 @@ import { LinkFundo, LinhaToque } from "@/components/Fundo";
 import { Aviso, Cartao, Moldura } from "@/components/Moldura";
 import { formatarBRL, formatarPct } from "@/lib/analise";
 import { buscarProventos, mesesAteMeta, planoParaMeta, rendaDoValor, rendePorMil, type FiltroBusca } from "@/lib/calculadora";
-import { contextoCarteira, montarRadar, useCarteira, useCriterios, useMercado, type LinhaRadar } from "@/lib/dados";
+import { contextoCarteira, montarRadar, useCarteira, useCriterios, useGuardado, useMercado, type LinhaRadar } from "@/lib/dados";
 import { numeroBR } from "@/lib/operacoes";
 import { melhoresParaAporte, recomendar } from "@/lib/recomendacao";
+
+/** Um campo da calculadora guardado no navegador: o que você digitou continua lá ao reabrir o site. */
+function useCampo<T>(nome: string, padrao: T) {
+  const [salvo, setSalvo] = useGuardado<Record<string, unknown>>("monitor-fiis:calculadora", {});
+  const valor = (nome in salvo ? salvo[nome] : padrao) as T;
+  const mudar = (v: T) => setSalvo((atual) => ({ ...atual, [nome]: v }));
+  return [valor, mudar] as const;
+}
 
 export default function PaginaCalculadora() {
   return (
@@ -36,7 +44,10 @@ const anosMeses = (m: number) => {
 
 function Calculadora() {
   const params = useSearchParams();
-  const [aba, setAba] = useState<Aba>(params.get("t") ? "fundo" : "meta");
+  const [abaSalva, setAba] = useCampo<Aba>("aba", "meta");
+  const [escolheuAba, setEscolheuAba] = useState(false);
+  // Veio do botão "Quanto eu recebo?" de um fundo: abre direto nessa aba
+  const aba: Aba = params.get("t") && !escolheuAba ? "fundo" : abaSalva;
   const { fundos, porTicker, carregando, erro } = useMercado();
   const { posicoes } = useCarteira();
   const { criterios } = useCriterios();
@@ -59,7 +70,10 @@ function Calculadora() {
             key={a.id}
             role="tab"
             aria-selected={aba === a.id}
-            onClick={() => setAba(a.id)}
+            onClick={() => {
+              setEscolheuAba(true);
+              setAba(a.id);
+            }}
             className={`min-h-11 flex-1 rounded-lg px-2 text-sm font-medium ${aba === a.id ? "bg-superficie shadow-sm" : "text-texto-2"}`}
           >
             {a.rotulo}
@@ -67,7 +81,7 @@ function Calculadora() {
         ))}
       </div>
       {aba === "meta" && <Meta recomendados={recomendados} />}
-      {aba === "fundo" && <QuantoRecebo linhas={linhas} inicial={params.get("t")?.toUpperCase() ?? recomendados[0]?.ticker ?? "MXRF11"} />}
+      {aba === "fundo" && <QuantoRecebo linhas={linhas} doLink={params.get("t")?.toUpperCase() ?? ""} sugerido={recomendados[0]?.ticker ?? "MXRF11"} />}
       {aba === "busca" && <Busca linhas={linhas} />}
       <p className="text-xs text-texto-2">
         Os cálculos usam o provento médio de cada fundo nos últimos 12 meses e a cotação do último pregão. Provento não é garantido: pode subir ou cair. Fundos
@@ -103,8 +117,8 @@ function Destaque({ rotulo, valor, detalhe }: { rotulo: string; valor: string; d
 // ---------- Quero uma renda ----------
 
 function Meta({ recomendados }: { recomendados: LinhaRadar[] }) {
-  const [meta, setMeta] = useState("500");
-  const [aporte, setAporte] = useState("300");
+  const [meta, setMeta] = useCampo("meta", "500");
+  const [aporte, setAporte] = useCampo("aporte", "300");
   const m = numeroBR(meta);
   const a = numeroBR(aporte);
   const plano = planoParaMeta(m, recomendados);
@@ -161,9 +175,16 @@ function Meta({ recomendados }: { recomendados: LinhaRadar[] }) {
 
 // ---------- Quanto recebo ----------
 
-function QuantoRecebo({ linhas, inicial }: { linhas: LinhaRadar[]; inicial: string }) {
-  const [ticker, setTicker] = useState(inicial);
-  const [valor, setValor] = useState("1000");
+function QuantoRecebo({ linhas, doLink, sugerido }: { linhas: LinhaRadar[]; doLink: string; sugerido: string }) {
+  // Ordem: o fundo do botão "Quanto eu recebo?", depois o último que você digitou, depois o melhor para comprar agora
+  const [tickerSalvo, setTickerSalvo] = useCampo("ticker", "");
+  const [editou, setEditou] = useState(false);
+  const ticker = doLink && !editou ? doLink : tickerSalvo || (editou ? "" : sugerido);
+  const setTicker = (t: string) => {
+    setEditou(true);
+    setTickerSalvo(t);
+  };
+  const [valor, setValor] = useCampo("valor", "1000");
   const f = linhas.find((l) => l.ticker === ticker.trim().toUpperCase());
   const v = numeroBR(valor);
   const r = f && v > 0 ? rendaDoValor(v, f) : null;
@@ -207,11 +228,11 @@ function QuantoRecebo({ linhas, inicial }: { linhas: LinhaRadar[]; inicial: stri
 // ---------- Busca por provento ----------
 
 function Busca({ linhas }: { linhas: LinhaRadar[] }) {
-  const [dyMin, setDyMin] = useState("10");
-  const [precoMax, setPrecoMax] = useState("");
-  const [setor, setSetor] = useState("");
-  const [todoMes, setTodoMes] = useState(true);
-  const [ordem, setOrdem] = useState<FiltroBusca["ordem"]>("rende");
+  const [dyMin, setDyMin] = useCampo("dyMin", "10");
+  const [precoMax, setPrecoMax] = useCampo("precoMax", "");
+  const [setor, setSetor] = useCampo("setor", "");
+  const [todoMes, setTodoMes] = useCampo("todoMes", true);
+  const [ordem, setOrdem] = useCampo<FiltroBusca["ordem"]>("ordem", "rende");
   const [limite, setLimite] = useState(20);
   const setores = useMemo(() => [...new Set(linhas.map((l) => l.setor))].sort(), [linhas]);
   const filtro: FiltroBusca = { dyMin: numeroBR(dyMin) || 0, precoMax: precoMax.trim() ? numeroBR(precoMax) : null, setor, somenteTodoMes: todoMes, ordem };
