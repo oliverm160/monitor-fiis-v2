@@ -15,6 +15,7 @@ permissions:
   contents: read
   pages: write
   id-token: write
+  issues: write # abre um aviso (issue) quando a atualização falha
 
 concurrency:
   group: pages
@@ -37,8 +38,10 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci
       - run: npm test
-      # Se a CVM ou a brapi falharem, o job para aqui e o site publicado antes continua no ar
-      - run: npm run gerar-dados
+      # Se a CVM ou a brapi falharem, tenta de novo depois de 5 minutos; se falhar outra vez,
+      # o job para aqui, o site publicado antes continua no ar e o job "aviso" abre uma issue
+      - name: Gerar dados de mercado
+        run: npm run gerar-dados || (echo "Falhou, tentando de novo em 5 minutos" && sleep 300 && npm run gerar-dados)
       - run: npm run build
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
@@ -54,3 +57,31 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  # Avisa por uma issue (o GitHub manda e-mail) quando a atualização falha, e fecha a issue quando volta a funcionar
+  aviso:
+    needs: [build, deploy]
+    if: always() && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TITULO: "Atualização automática dos dados falhou"
+    steps:
+      - name: Abrir ou fechar o aviso
+        run: |
+          aberta=$(gh issue list --state open --search "in:title \"$TITULO\"" --json number --jq '.[0].number // empty')
+          link="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          if [ "${{ needs.build.result }}" = "success" ] && [ "${{ needs.deploy.result }}" = "success" ]; then
+            if [ -n "$aberta" ]; then gh issue close "$aberta" --comment "Voltou a funcionar: dados atualizados em $link"; fi
+          elif [ -n "$aberta" ]; then
+            gh issue comment "$aberta" --body "Falhou de novo em $(date -u +'%d/%m/%Y %H:%M') UTC: $link"
+          else
+            gh issue create --title "$TITULO" --body "A atualização dos dados do site falhou: $link
+
+          O site continua no ar com os dados da última atualização que deu certo, e mostra um aviso de dados atrasados.
+
+          **O que fazer:** quase sempre é a CVM, a brapi.dev ou o Yahoo fora do ar por algumas horas, e a próxima atualização (todo dia útil às 18h30) resolve sozinha.
+          Para tentar agora: aba **Actions** → **Publicar site** → **Run workflow**.
+          Esta issue fecha sozinha quando uma atualização der certo."
+          fi

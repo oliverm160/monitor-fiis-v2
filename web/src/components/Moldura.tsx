@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { BotaoInstalar } from "@/components/Instalar";
 import { formatarDataHora, useMercado } from "@/lib/dados";
+import { pregoesAtrasados } from "@/lib/datas";
 
 type Item = { href: string; rotulo: string; curto: string; longo?: string; icone: keyof typeof ICONES };
 
@@ -96,6 +97,7 @@ export function Moldura({ titulo, subtitulo, children }: { titulo: string; subti
       </header>
 
       <main className="mx-auto max-w-7xl px-4 pt-5 pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:px-6 md:py-8">
+        <AvisoAtraso geradoEm={geradoEm} />
         <div className="mb-5 md:mb-6">
           <h1 className="text-[1.65rem] leading-tight font-bold tracking-tight md:text-2xl md:font-semibold">{titulo}</h1>
           {subtitulo && <p className="mt-1 text-sm text-texto-2">{subtitulo}</p>}
@@ -234,6 +236,25 @@ export function Aviso({ children }: { children: ReactNode }) {
     <div role="status" className="flex gap-2 rounded-xl bg-aviso-fundo px-4 py-3 text-sm text-aviso-texto">
       <span aria-hidden>⚠</span>
       <div className="min-w-0">{children}</div>
+    </div>
+  );
+}
+
+/** Avisa quando a atualização automática dos dados deixou de rodar em um ou mais pregões. */
+function AvisoAtraso({ geradoEm }: { geradoEm: string | null }) {
+  const [faltam, setFaltam] = useState(0);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- depende do relógio do aparelho
+    setFaltam(geradoEm ? pregoesAtrasados(geradoEm, new Date()) : 0);
+  }, [geradoEm]);
+  if (!geradoEm || faltam === 0) return null;
+  return (
+    <div role="status" className="mb-5 flex gap-2 rounded-xl bg-aviso-fundo px-4 py-3 text-sm text-aviso-texto">
+      <span aria-hidden>⏱</span>
+      <p>
+        <strong>Dados de {formatarDataHora(geradoEm)}</strong>: {faltam === 1 ? "falta a atualização do último pregão" : `faltam as atualizações de ${faltam} pregões`}.
+        Cotações e proventos podem estar desatualizados. Se continuar assim, veja o aviso aberto no GitHub do projeto (aba Issues).
+      </p>
     </div>
   );
 }
