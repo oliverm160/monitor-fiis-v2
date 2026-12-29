@@ -8,6 +8,7 @@ import { BarrasHorizontais, BarrasMensais, LinhaMensal } from "@/components/Graf
 import { Aviso, Cartao, Indicador, Moldura } from "@/components/Moldura";
 import { formatarBRL, formatarPct, metricasProventos, numeroMagico } from "@/lib/analise";
 import { contextoCarteira, montarRadar, referencia, useCarteira, useCriterios, useMercado, type FundoMercado, type LinhaRadar } from "@/lib/dados";
+import { dataPeloPadrao, descreverPadrao, padraoDataCom, type Padrao } from "@/lib/calendario";
 import { dataBR, dataCom } from "@/lib/datas";
 import { avaliarMomento, DICAS_GERAIS, type Veredito } from "@/lib/momento";
 import { recomendar } from "@/lib/recomendacao";
@@ -221,6 +222,18 @@ function PorQue({ motivos }: { motivos: Parameters<typeof ListaMotivos>[0]["moti
 
 // ---------- Proventos ----------
 
+/** Próxima data-com pelo hábito, depois da última anunciada e a partir de hoje. */
+function proximaDataCom(p: Padrao, ultimaEx?: string): string | null {
+  const hoje = new Date().toISOString().slice(0, 10);
+  const depois = ultimaEx ? dataCom(ultimaEx) : hoje;
+  const d = new Date(`${(depois > hoje ? depois : hoje).slice(0, 7)}-01T12:00:00Z`);
+  for (let k = 0; k < 3; k++, d.setUTCMonth(d.getUTCMonth() + 1)) {
+    const c = dataPeloPadrao(p, d.getUTCFullYear(), d.getUTCMonth() + 1);
+    if (c && c > depois && c >= hoje) return c;
+  }
+  return null;
+}
+
 function Proventos({ fundo, linha }: { fundo: FundoMercado; linha: LinhaRadar }) {
   const m = metricasProventos(
     fundo.proventos.map(([data, valor]) => ({ data, valor })),
@@ -234,6 +247,8 @@ function Proventos({ fundo, linha }: { fundo: FundoMercado; linha: LinhaRadar })
   const ultimo = fundo.proventos.at(-1);
   const oficial = fundo.fonteProventos === "oficial";
   const recentes = oficial ? [...fundo.proventos].reverse().slice(0, 6) : [];
+  const padrao = oficial ? padraoDataCom(fundo.proventos.map(([d]) => dataCom(d))) : null;
+  const habito = padrao ? { padrao, proxima: proximaDataCom(padrao, fundo.proventos.at(-1)?.[0]) } : null;
   return (
     <Cartao titulo="Proventos por cota, mês a mês">
       {fundo.proventos.length === 0 ? (
@@ -256,6 +271,19 @@ function Proventos({ fundo, linha }: { fundo: FundoMercado; linha: LinhaRadar })
             />
           </dl>
           <BarrasMensais meses={meses} />
+          {habito && (
+            <p className="mt-4 rounded-xl bg-fundo px-3 py-2 text-sm">
+              <span className="text-texto-2">A data-com costuma ser no </span>
+              <strong>{descreverPadrao(habito.padrao)}</strong>
+              {habito.proxima && (
+                <>
+                  <span className="text-texto-2">. Próxima prevista: </span>
+                  <strong className="num">{dataBR(habito.proxima)}</strong>
+                </>
+              )}
+              .
+            </p>
+          )}
           {recentes.length > 0 && (
             <div className="-mx-5 mt-5 overflow-x-auto">
               <table className="tabela num w-full text-sm">
