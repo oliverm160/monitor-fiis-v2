@@ -15,7 +15,10 @@ export type FundoMercado = {
   vp12m: number | null; // VP por cota 12 meses antes
   patrimonio: number | null; // patrimônio líquido (R$)
   cotistas: number | null;
-  proventos: [string, number][]; // [mês AAAA-MM-01, R$ por cota], estimados pelo informe da CVM
+  // Proventos por cota. Oficiais: [data ex AAAA-MM-DD, valor anunciado]. CVM: [mês AAAA-MM-01, estimativa pelo informe]
+  proventos: [string, number][];
+  fonteProventos: "oficial" | "cvm" | null;
+  proventosAte: string | null; // dados oficiais: dia em que foram consultados (fim da janela de 12 meses)
   historicoVP: [string, number][]; // [mês, VP por cota] dos últimos 13 informes
   cnpj: string | null;
   inicio: string | null;
@@ -51,8 +54,25 @@ function percentuais(c: { papel: number; imoveis: number; fundos: number } | nul
   return { papel: Math.round((c.papel / total) * 100), imoveis: Math.round((c.imoveis / total) * 100), fundos: Math.round((c.fundos / total) * 100) };
 }
 
+/**
+ * Proventos que somam mais de 40% do preço em 12 meses não são de FII normal: quase sempre o Yahoo
+ * guardou valores de antes de um desdobramento ou grupamento de cotas. Nesse caso, fica a estimativa da CVM.
+ */
+export function oficialConfiavel(lista: [string, number][], preco: number, agora: Date): boolean {
+  const inicio = new Date(agora);
+  inicio.setFullYear(inicio.getFullYear() - 1);
+  const desde = inicio.toISOString().slice(0, 10);
+  const soma = lista.filter(([d]) => d >= desde).reduce((s, [, v]) => s + v, 0);
+  return preco > 0 && soma / preco <= 0.4;
+}
+
 /** Cruza as cotações da bolsa com o informe da CVM. Entram só fundos negociados em bolsa. */
-export function montarMercado(informe: InformeCVM, cotacoes: CotacaoBolsa[], agora = new Date()): Mercado {
+export function montarMercado(
+  informe: InformeCVM,
+  cotacoes: CotacaoBolsa[],
+  agora = new Date(),
+  oficiais: Map<string, [string, number][]> = new Map(),
+): Mercado {
   const cvm = new Map(informe.vps.map((v) => [v.ticker, v]));
   const corte = new Date(agora);
   corte.setMonth(corte.getMonth() - 15);
@@ -69,6 +89,9 @@ export function montarMercado(informe: InformeCVM, cotacoes: CotacaoBolsa[], ago
     const v = cvm.get(c.ticker);
     const { setor, estimado } = classificarSetor(c.ticker, v?.segmento ?? "", v?.composicao ?? null, c.tipo);
     const antigo = v ? vpHa12Meses(v) : null;
+    const estimados = (proventos.get(c.ticker) ?? []).sort(([a], [b]) => a.localeCompare(b));
+    const oficial = (oficiais.get(c.ticker) ?? []).filter(([d]) => d.slice(0, 7) >= desde);
+    const fonte = oficial.length && oficialConfiavel(oficial, c.preco, agora) ? "oficial" : estimados.length ? "cvm" : null;
     return {
       ticker: c.ticker,
       nome: v?.nome || c.nome,
@@ -81,7 +104,9 @@ export function montarMercado(informe: InformeCVM, cotacoes: CotacaoBolsa[], ago
       vp12m: antigo === null ? null : arred(antigo, 4),
       patrimonio: v && v.patrimonio > 0 ? Math.round(v.patrimonio) : null,
       cotistas: v?.cotistas ?? null,
-      proventos: (proventos.get(c.ticker) ?? []).sort(([a], [b]) => a.localeCompare(b)),
+      proventos: fonte === "oficial" ? oficial : estimados,
+      fonteProventos: fonte,
+      proventosAte: fonte === "oficial" ? agora.toISOString().slice(0, 10) : null,
       historicoVP: (v?.historicoVP ?? []).slice(-13).map((h): [string, number] => [h.mes, arred(h.vp, 4)]),
       cnpj: v?.cnpj ?? null,
       inicio: v?.inicio ?? null,

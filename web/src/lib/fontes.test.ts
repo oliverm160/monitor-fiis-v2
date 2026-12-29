@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { extrairInforme, extrairVP, juntarInformes, lerCsv, tickerDoIsin, vpHa12Meses } from "./cvm";
-import { interpretarListaBrapi, montarMercado } from "./mercado";
+import { interpretarListaBrapi, montarMercado, oficialConfiavel } from "./mercado";
 import { classificarSetor } from "./setores";
+import { interpretarDividendos } from "./yahoo";
 
 describe("CVM", () => {
   it("converte ISIN em ticker", () => {
@@ -185,7 +186,59 @@ describe("arquivo de mercado", () => {
     });
   });
   it("fundo sem informe entra só com a cotação", () => {
-    expect(m.fundos[1]).toMatchObject({ ticker: "VGIA11", vp: null, setor: "Fiagro", proventos: [] });
+    expect(m.fundos[1]).toMatchObject({ ticker: "VGIA11", vp: null, setor: "Fiagro", proventos: [], fonteProventos: null });
+  });
+  it("sem dado oficial, usa a estimativa da CVM", () => {
+    expect(m.fundos[0]).toMatchObject({ fonteProventos: "cvm", proventosAte: null });
+  });
+  it("com dado oficial, ele substitui a estimativa da CVM", () => {
+    const oficiais = new Map<string, [string, number][]>([
+      ["MXRF11", [["2024-01-02", 0.1], ["2026-11-03", 0.095], ["2026-12-01", 0.095]]],
+    ]);
+    const o = montarMercado(informe, [{ ticker: "MXRF11", nome: "x", preco: 8.45, volume: 1e7, tipo: "fii" }], new Date("2026-12-18T21:30:00Z"), oficiais);
+    expect(o.fundos[0]).toMatchObject({
+      fonteProventos: "oficial",
+      proventosAte: "2026-12-18",
+      proventos: [["2026-11-03", 0.095], ["2026-12-01", 0.095]], // o de 2024 é antigo demais
+    });
+  });
+});
+
+describe("proventos oficiais estranhos", () => {
+  const agora = new Date("2026-12-18T21:30:00Z");
+  it("recusa proventos que somam mais de 40% do preço em 12 meses", () => {
+    expect(oficialConfiavel([["2026-01-02", 15.3], ["2026-04-08", 76.5]], 3.3, agora)).toBe(false); // base antiga do desdobramento
+    expect(oficialConfiavel([["2026-11-03", 0.095], ["2026-12-01", 0.095]], 8.45, agora)).toBe(true);
+    expect(oficialConfiavel([["2024-01-02", 50]], 8.45, agora)).toBe(true); // antigo: não conta
+  });
+});
+
+describe("Yahoo Finance (proventos oficiais)", () => {
+  it("lê data ex no horário de Brasília e soma pagamentos do mesmo dia", () => {
+    const json = {
+      chart: {
+        result: [
+          {
+            events: {
+              dividends: {
+                a: { amount: 0.095, date: 1796137200 }, // 2026-12-01 15:00 UTC
+                b: { amount: 0.1, date: 1793458800 }, // 2026-10-31 15:00 UTC
+                c: { amount: 0.02, date: 1796137200 }, // extra no mesmo dia
+                d: { amount: 0, date: 1790000000 }, // zerado: ignora
+              },
+            },
+          },
+        ],
+      },
+    };
+    expect(interpretarDividendos(json)).toEqual([
+      ["2026-10-31", 0.1],
+      ["2026-12-01", 0.115],
+    ]);
+  });
+  it("resposta sem proventos ou com erro vira lista vazia", () => {
+    expect(interpretarDividendos({ chart: { result: null, error: { code: "Not Found" } } })).toEqual([]);
+    expect(interpretarDividendos({})).toEqual([]);
   });
 });
 

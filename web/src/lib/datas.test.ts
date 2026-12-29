@@ -1,0 +1,33 @@
+import { describe, expect, it } from "vitest";
+import { dataBR, dataCom, diaDePregao, feriadosB3, pascoa } from "./datas";
+
+describe("calendário da B3", () => {
+  it("calcula a Páscoa", () => {
+    expect(pascoa(2025).toISOString().slice(0, 10)).toBe("2025-04-20");
+    expect(pascoa(2026).toISOString().slice(0, 10)).toBe("2026-04-05");
+    expect(pascoa(2027).toISOString().slice(0, 10)).toBe("2027-03-28");
+  });
+
+  it("inclui feriados fixos e móveis de 2026", () => {
+    const f = feriadosB3(2026);
+    for (const d of ["2026-02-16", "2026-02-17", "2026-04-03", "2026-06-04", "2026-11-02", "2026-11-20", "2026-12-24"]) expect(f.has(d)).toBe(true);
+    expect(f.has("2026-11-03")).toBe(false);
+  });
+
+  it("dia de pregão: não é fim de semana nem feriado", () => {
+    expect(diaDePregao("2026-12-18")).toBe(true); // sexta
+    expect(diaDePregao("2026-12-19")).toBe(false); // sábado
+    expect(diaDePregao("2026-11-02")).toBe(false); // Finados
+  });
+
+  it("data-com é o último pregão antes da data ex", () => {
+    expect(dataCom("2026-12-01")).toBe("2026-11-30"); // terça -> segunda
+    expect(dataCom("2026-11-03")).toBe("2026-10-30"); // pula Finados (segunda) e o fim de semana
+    expect(dataCom("2026-02-18")).toBe("2026-02-13"); // pula o Carnaval
+    expect(dataCom("2027-01-04")).toBe("2026-12-30"); // pula 31/12 e 1/1
+  });
+
+  it("formata a data", () => {
+    expect(dataBR("2026-11-03")).toBe("03/11/2026");
+  });
+});

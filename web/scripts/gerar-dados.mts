@@ -1,10 +1,12 @@
-// Gera public/dados/mercado.json com cotações (brapi.dev, sem chave) e dados da CVM.
+// Gera public/dados/mercado.json com cotações (brapi.dev, sem chave), proventos oficiais (Yahoo Finance)
+// e dados da CVM.
 // Roda no GitHub Actions antes de cada publicação do site:  npm run gerar-dados
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { baixarInformeCVM, juntarInformes } from "../src/lib/cvm";
 import { interpretarListaBrapi, montarMercado } from "../src/lib/mercado";
+import { baixarDividendos } from "../src/lib/yahoo";
 
 const destino = join(dirname(fileURLToPath(import.meta.url)), "..", "public", "dados", "mercado.json");
 
@@ -38,8 +40,19 @@ const cotacoes = await comTentativas("brapi", async () => {
   return lista;
 });
 
-const mercado = montarMercado(informe, cotacoes, hoje);
+// Proventos oficiais (Yahoo Finance). Se falhar, o site usa a estimativa da CVM: não interrompe a publicação.
+let oficiais = new Map<string, [string, number][]>();
+try {
+  const r = await baixarDividendos(cotacoes.map((c) => c.ticker));
+  oficiais = r.dados;
+  console.log(`Proventos oficiais: ${r.dados.size} fundos, ${r.falhas} falhas`, r.falhas ? r.erros : "");
+} catch (e) {
+  console.warn("Proventos oficiais indisponíveis, usando a estimativa da CVM:", e);
+}
+
+const mercado = montarMercado(informe, cotacoes, hoje, oficiais);
 mkdirSync(dirname(destino), { recursive: true });
 writeFileSync(destino, JSON.stringify(mercado));
 const comVP = mercado.fundos.filter((f) => f.vp).length;
-console.log(`${mercado.fundos.length} fundos com cotação, ${comVP} com dados da CVM -> ${destino}`);
+const comOficial = mercado.fundos.filter((f) => f.fonteProventos === "oficial").length;
+console.log(`${mercado.fundos.length} fundos com cotação, ${comVP} com dados da CVM, ${comOficial} com proventos oficiais -> ${destino}`);

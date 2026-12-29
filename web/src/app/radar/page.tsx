@@ -1,6 +1,7 @@
 "use client";
 
-import { LinkFundo } from "@/components/Fundo";
+import Link from "next/link";
+import { hrefFundo, LinhaToque, LinkFundo } from "@/components/Fundo";
 import { useMemo } from "react";
 import { Filtros } from "@/components/Filtros";
 import { Aviso, Cartao, Moldura } from "@/components/Moldura";
@@ -35,9 +36,14 @@ function Radar() {
         <Aviso>Nenhum fundo passou em todos os filtros. Afrouxe o P/VP, o DY ou os meses com provento.</Aviso>
       ) : (
         <>
-          <div className="grid gap-4 md:grid-cols-3">
+          {/* Os 3 melhores: no celular, cartões lado a lado que deslizam com o dedo */}
+          <div className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] md:mx-0 md:grid md:grid-cols-3 md:gap-4 md:overflow-visible md:px-0">
             {filtrados.slice(0, 3).map((r, i) => (
-              <div key={r.ticker} className="rounded-xl border border-borda bg-superficie p-5">
+              <Link
+                key={r.ticker}
+                href={hrefFundo(r.ticker)}
+                className="block w-[82%] shrink-0 snap-center rounded-2xl border border-borda bg-superficie p-4 shadow-[0_1px_2px_rgb(0_0_0/0.04)] transition hover:border-serie/50 active:scale-[0.99] md:w-auto md:p-5"
+              >
                 <div className="flex items-baseline justify-between">
                   <p className="text-xs font-medium text-texto-2">
                     {i + 1}º · {r.setor}
@@ -45,7 +51,7 @@ function Radar() {
                   <p className="num text-xs text-texto-2">Score {r.score.toLocaleString("pt-BR")}</p>
                 </div>
                 <p className="mt-1 text-xl font-semibold">
-                  <LinkFundo ticker={r.ticker} className="text-texto hover:underline" /> {meus.has(r.ticker) && <span className="align-middle text-xs font-normal text-texto-2">· na carteira</span>}
+                  {r.ticker} {meus.has(r.ticker) && <span className="align-middle text-xs font-normal text-texto-2">· na carteira</span>}
                 </p>
                 <dl className="num mt-3 grid grid-cols-3 gap-2 text-sm">
                   <div>
@@ -62,12 +68,34 @@ function Radar() {
                   </div>
                 </dl>
                 {r.alertas.length > 0 && <p className="mt-3 text-xs text-aviso-texto">⚠ {r.alertas.join(" · ")}</p>}
-              </div>
+              </Link>
             ))}
           </div>
 
           <Cartao titulo={`${filtrados.length} de ${radar.length} fundos passaram nos filtros`}>
-            <div className="-mx-5 overflow-x-auto">
+            <ul className="-my-1 divide-y divide-grade sm:hidden">
+              {filtrados.map((r) => (
+                <LinhaToque
+                  key={r.ticker}
+                  ticker={r.ticker}
+                  marca={meus.has(r.ticker) ? <span className="text-xs font-normal text-serie">● na carteira</span> : undefined}
+                  sub={`${r.setor}${r.setorEstimado ? "*" : ""} · score ${r.score.toLocaleString("pt-BR")}`}
+                  direita={
+                    <>
+                      <p className="font-medium">DY {formatarPct(r.dy12m, 1)}</p>
+                      <p className="text-xs text-texto-2">P/VP {r.pvp.toFixed(2).replace(".", ",")}</p>
+                    </>
+                  }
+                  abaixo={
+                    <>
+                      {formatarBRL(r.preco)} · {r.mesesPagos}/12 meses
+                      {r.alertas.length > 0 && <span className="block truncate text-aviso-texto">⚠ {r.alertas.join(" · ")}</span>}
+                    </>
+                  }
+                />
+              ))}
+            </ul>
+            <div className="-mx-5 hidden overflow-x-auto sm:block">
               <table className="tabela num w-full text-sm">
                 <thead>
                   <tr>
@@ -117,7 +145,7 @@ function Radar() {
           </Cartao>
         </>
       )}
-      <details className="rounded-xl border border-borda bg-superficie p-5 text-sm">
+      <details className="rounded-2xl border border-borda bg-superficie p-4 text-sm sm:p-5">
         <summary className="cursor-pointer font-medium">Como o score é calculado</summary>
         <ul className="mt-3 list-disc space-y-1 pl-5 text-texto-2">
           <li><strong>DY 12m (40 pts)</strong>: proventos dos últimos 12 meses sobre a cotação, até 14% ao ano.</li>

@@ -64,7 +64,7 @@ function Recomendacoes() {
           <Cartao
             titulo="Melhores para o próximo aporte"
             acao={
-              <Link href="/aporte" className="text-sm text-serie hover:underline">
+              <Link href="/aporte" className="-my-2 py-2 text-sm text-serie hover:underline">
                 Simular quanto comprar →
               </Link>
             }
@@ -79,7 +79,7 @@ function Recomendacoes() {
                   <li key={r.ticker} className="rounded-lg border border-borda p-4">
                     <CabecalhoFundo item={porTicker.get(r.ticker)!} posicao={i + 1} />
                     <ListaMotivos motivos={r.motivos} limite={4} />
-                    <LinkFundo ticker={r.ticker} className="mt-3 inline-block text-sm text-serie hover:underline">
+                    <LinkFundo ticker={r.ticker} className="botao-sec mt-3 w-full text-serie sm:w-auto sm:border-0 sm:px-0 sm:hover:bg-transparent sm:hover:underline">
                       Ver análise completa →
                     </LinkFundo>
                   </li>
@@ -149,7 +149,7 @@ function Recomendacoes() {
           atenção. Os demais ficam em <strong>Observar</strong> (ou <strong>Manter</strong>), com nota de no máximo 64.
         </p>
         <p className="mt-3 text-texto-2">
-          Entram todos os FIIs da bolsa com informe na CVM. Setores com * são estimados pela composição da carteira do fundo. Os dados vêm do informe mensal que cada fundo entrega à CVM e da cotação do último pregão. Eles não mostram vacância,
+          Entram todos os FIIs da bolsa com informe na CVM. Setores com * são estimados pela composição da carteira do fundo. Os dados vêm do informe mensal que cada fundo entrega à CVM, dos proventos anunciados e da cotação do último pregão. Eles não mostram vacância,
           inadimplência nem a qualidade dos inquilinos e devedores: leia o relatório gerencial do fundo antes de comprar.
         </p>
       </details>
@@ -218,21 +218,26 @@ function CabecalhoFundo({ item, posicao }: { item: Item; posicao?: number }) {
 function LinhaFundo({ item }: { item: Item }) {
   const { rec } = item;
   const principal = rec.motivos[0];
+  const detalhe = `${rec.setor}${item.linha.setorEstimado ? "*" : ""}${principal ? ` · ${principal.texto}` : ""}`;
   return (
     <li>
-      <LinkFundo ticker={rec.ticker} className="-mx-2 flex w-full items-center gap-3 rounded-md px-2 py-3 text-left hover:bg-fundo">
-        <span className="w-20 shrink-0 font-medium text-serie">{rec.ticker}</span>
-        <span className="w-24 shrink-0">
-          <SeloAcao acao={rec.acao} />
+      <LinkFundo
+        ticker={rec.ticker}
+        className="-mx-2 flex min-h-16 w-full items-center gap-3 rounded-xl px-2 py-3 text-left hover:bg-fundo active:bg-fundo"
+      >
+        <span className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-3">
+          <span className="flex items-center gap-2 sm:contents">
+            <span className="font-semibold text-texto sm:w-20 sm:shrink-0 sm:font-medium sm:text-serie">{rec.ticker}</span>
+            <span className="sm:w-24 sm:shrink-0">
+              <SeloAcao acao={rec.acao} />
+            </span>
+            <span className="num ml-auto text-xs text-texto-2 sm:ml-0 sm:w-16 sm:shrink-0 sm:text-sm">Nota {rec.nota}</span>
+          </span>
+          <span className="mt-0.5 block truncate text-xs text-texto-2 sm:mt-0 sm:min-w-0 sm:flex-1 sm:text-sm">{detalhe}</span>
         </span>
-        <span className="num w-16 shrink-0 text-sm text-texto-2">Nota {rec.nota}</span>
-        <span className="hidden min-w-0 flex-1 truncate text-sm text-texto-2 sm:block">
-          {rec.setor}
-          {item.linha.setorEstimado && "*"}
-          {principal ? ` · ${principal.texto}` : ""}
-        </span>
-        <span aria-hidden className="ml-auto text-sm text-texto-2">
-          Ver →
+        <span aria-hidden className="text-lg text-texto-2 sm:text-sm">
+          <span className="sm:hidden">›</span>
+          <span className="hidden sm:inline">Ver →</span>
         </span>
       </LinkFundo>
     </li>
@@ -250,7 +255,7 @@ function ListaRecolhida({ itens, inicial = 10 }: { itens: Item[]; inicial?: numb
         ))}
       </ul>
       {itens.length > inicial && (
-        <button onClick={() => setTodos(!todos)} className="mt-3 text-sm text-serie hover:underline">
+        <button onClick={() => setTodos(!todos)} className="botao-sec mt-3 w-full text-serie sm:w-auto">
           {todos ? "Mostrar menos" : `Mostrar todos (${itens.length})`}
         </button>
       )}

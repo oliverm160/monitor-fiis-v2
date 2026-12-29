@@ -1,17 +1,18 @@
 "use client";
 
-import { LinkFundo } from "@/components/Fundo";
+import { CartaoBackup, ImportarDoLink } from "@/components/Backup";
+import { LinhaToque, LinkFundo } from "@/components/Fundo";
 import { useMemo, useState, type FormEvent } from "react";
-import { BarrasHorizontais, BarrasMensais, type Mes } from "@/components/Graficos";
+import { BarrasHorizontais, BarrasMensais } from "@/components/Graficos";
 import { Aviso, Cartao, Indicador, Moldura } from "@/components/Moldura";
 import { formatarBRL, formatarPct } from "@/lib/analise";
-import { montarCarteira, pesoPorSetor, useCarteira, useMercado, type LinhaCarteira } from "@/lib/dados";
+import { montarCarteira, pesoPorSetor, proventosPorMes, useCarteira, useMercado, type LinhaCarteira } from "@/lib/dados";
 
 export default function PaginaCarteira() {
   return (
     <Moldura
       titulo="Minha carteira"
-      subtitulo="Fica salva só neste navegador. Use “Exportar CSV” como backup ou para levar a outro aparelho."
+      subtitulo="Fica salva só neste navegador. Use “Backup e outros aparelhos”, no fim da página, para guardar ou levar ao celular."
     >
       <Carteira />
     </Moldura>
@@ -51,6 +52,7 @@ function Carteira() {
 
   return (
     <div className="space-y-6">
+      <ImportarDoLink />
       {linhas.length === 0 ? (
         <Cartao titulo="Comece adicionando seus FIIs">
           <p className="mb-4 text-sm text-texto-2">Informe o código, a quantidade de cotas e o preço médio pago.</p>
@@ -58,7 +60,7 @@ function Carteira() {
         </Cartao>
       ) : (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
             <Indicador rotulo="Total investido" valor={formatarBRL(totais.investido)} />
             <Indicador
               rotulo="Patrimônio atual"
@@ -85,7 +87,7 @@ function Carteira() {
 
           <div className="grid gap-6 lg:grid-cols-3">
             <div className="lg:col-span-2">
-              <Cartao titulo="Proventos por mês (estimados pelo informe da CVM)">
+              <Cartao titulo="Proventos por mês">
                 <BarrasMensais meses={meses} />
               </Cartao>
             </div>
@@ -95,7 +97,43 @@ function Carteira() {
           </div>
 
           <Cartao titulo="Posições" acao={<AcoesCsv linhas={linhas} onImportar={salvar} />}>
-            <div className="-mx-5 overflow-x-auto">
+            <ul className="-my-1 divide-y divide-grade sm:hidden">
+              {linhas.map((l) => (
+                <LinhaToque
+                  key={l.ticker}
+                  ticker={l.ticker}
+                  sub={`${l.cotas} cotas · ${l.setor}`}
+                  direita={
+                    <>
+                      <p className="font-medium">{carregandoMercado ? "…" : formatarBRL(l.saldo)}</p>
+                      <p className={`text-xs ${l.lucro >= 0 ? "text-bom" : "text-ruim"}`}>
+                        {l.lucro >= 0 ? "▲" : "▼"} {formatarPct(l.rentab)}
+                      </p>
+                    </>
+                  }
+                  abaixo={
+                    <>
+                      {formatarBRL(l.rendaMensal)}/mês · DY {formatarPct(l.dy12m, 1)}
+                      {l.numeroMagico > 0 && (l.cotas >= l.numeroMagico ? " · nº mágico ✓" : ` · faltam ${l.numeroMagico - l.cotas} p/ nº mágico`)}
+                    </>
+                  }
+                  acao={
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditando(l);
+                        requestAnimationFrame(() => document.getElementById("form-posicao")?.scrollIntoView({ behavior: "smooth", block: "center" }));
+                      }}
+                      className="ml-1 grid h-11 w-11 shrink-0 place-items-center rounded-full text-serie active:bg-fundo"
+                      aria-label={`Editar ${l.ticker}`}
+                    >
+                      ✎
+                    </button>
+                  }
+                />
+              ))}
+            </ul>
+            <div className="-mx-5 hidden overflow-x-auto sm:block">
               <table className="tabela num w-full text-sm">
                 <thead>
                   <tr>
@@ -148,6 +186,7 @@ function Carteira() {
             </div>
           </Cartao>
 
+          <div id="form-posicao" className="scroll-mt-20" />
           <Cartao titulo={editando ? `Editar ${editando.ticker}` : "Adicionar ou atualizar FII"}>
             <FormPosicao
               key={editando?.ticker ?? "novo"}
@@ -171,26 +210,9 @@ function Carteira() {
           </Cartao>
         </>
       )}
+      <CartaoBackup temCarteira={linhas.length > 0} />
     </div>
   );
-}
-
-function proventosPorMes(linhas: LinhaCarteira[]): Mes[] {
-  const mapa = new Map<string, Map<string, number>>();
-  for (const l of linhas)
-    for (const [mes, v] of Object.entries(l.proventosPorMes)) {
-      const m = mapa.get(mes) ?? new Map<string, number>();
-      m.set(l.ticker, (m.get(l.ticker) ?? 0) + v);
-      mapa.set(mes, m);
-    }
-  return [...mapa.entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .slice(-12)
-    .map(([mes, m]) => ({
-      mes,
-      total: [...m.values()].reduce((s, v) => s + v, 0),
-      porFundo: [...m.entries()].map(([ticker, valor]) => ({ ticker, valor })).sort((a, b) => b.valor - a.valor),
-    }));
 }
 
 function FormPosicao({
