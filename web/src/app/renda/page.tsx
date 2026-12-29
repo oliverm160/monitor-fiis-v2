@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useMemo } from "react";
+import { AgendaProventos } from "@/components/Agenda";
 import { BarrasHorizontais, BarrasMensais } from "@/components/Graficos";
 import { Aviso, Cartao, Indicador, Moldura } from "@/components/Moldura";
 import { formatarBRL, formatarPct } from "@/lib/analise";
@@ -82,6 +83,8 @@ function Renda() {
           detalhe={ultimoMes ? rotuloMesLongo(ultimoMes.mes) : undefined}
         />
       </div>
+
+      <AgendaProventos posicoes={posicoes} porTicker={porTicker} />
 
       <Cartao titulo="Minha meta de renda">
         <div key={planoPronto ? "salvo" : "padrao"} className="grid gap-6 lg:grid-cols-[1fr_1.4fr]">

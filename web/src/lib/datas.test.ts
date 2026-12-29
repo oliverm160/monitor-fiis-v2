@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dataBR, dataCom, diaDePregao, feriadosB3, pascoa } from "./datas";
+import { dataBR, dataCom, diaDePregao, feriadosB3, pascoa, pregoesAtrasados } from "./datas";
 
 describe("calendário da B3", () => {
   it("calcula a Páscoa", () => {
@@ -29,5 +29,17 @@ describe("calendário da B3", () => {
 
   it("formata a data", () => {
     expect(dataBR("2026-11-03")).toBe("03/11/2026");
+  });
+});
+
+describe("dados atrasados", () => {
+  const gerado = "2026-12-28T21:40:00Z"; // segunda, 18h40 em Brasília
+  it("em dia até a atualização do pregão seguinte ter tempo de rodar", () => {
+    expect(pregoesAtrasados(gerado, new Date("2026-12-29T23:00:00Z"))).toBe(0); // terça 20h: ainda dentro da folga
+    expect(pregoesAtrasados(gerado, new Date("2026-12-30T02:00:00Z"))).toBe(1); // terça 23h: faltou a de terça
+  });
+  it("conta só dias de pregão (31/12 e 01/01 não têm)", () => {
+    expect(pregoesAtrasados(gerado, new Date("2027-01-02T12:00:00Z"))).toBe(2); // terça e quarta
+    expect(pregoesAtrasados(gerado, new Date("2027-01-05T12:00:00Z"))).toBe(3); // + segunda, 04/01
   });
 });

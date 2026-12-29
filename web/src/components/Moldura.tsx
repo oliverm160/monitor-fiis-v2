@@ -5,8 +5,9 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { BotaoInstalar } from "@/components/Instalar";
 import { formatarDataHora, useMercado } from "@/lib/dados";
+import { pregoesAtrasados } from "@/lib/datas";
 
-type Item = { href: string; rotulo: string; curto: string; icone: keyof typeof ICONES };
+type Item = { href: string; rotulo: string; curto: string; longo?: string; icone: keyof typeof ICONES };
 
 const MENU: Item[] = [
   { href: "/", rotulo: "Carteira", curto: "Carteira", icone: "carteira" },
@@ -14,6 +15,8 @@ const MENU: Item[] = [
   { href: "/recomendacoes", rotulo: "Recomendações", curto: "Indicações", icone: "estrela" },
   { href: "/radar", rotulo: "Radar", curto: "Radar", icone: "radar" },
   { href: "/aporte", rotulo: "Aporte", curto: "Aporte", icone: "aporte" },
+  { href: "/alertas", rotulo: "Alertas", curto: "Alertas", icone: "sino" },
+  { href: "/ir", rotulo: "IR", curto: "IR", longo: "Operações e IR", icone: "recibo" },
   { href: "/fundos", rotulo: "Fundos", curto: "Fundos", icone: "lista" },
   { href: "/comparar", rotulo: "Comparar", curto: "Comparar", icone: "comparar" },
 ];
@@ -30,6 +33,8 @@ const ICONES = {
   aporte: "M12 5v14M5 12h14",
   lista: "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01",
   comparar: "M8 4v16M16 4v16M4 8h8M12 16h8",
+  sino: "M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15L6 16ZM10 20a2 2 0 0 0 4 0",
+  recibo: "M6 3h12v18l-3-2-3 2-3-2-3 2V3ZM9 8h6M9 12h6M9 16h3",
   mais: "M5 12h.01M12 12h.01M19 12h.01",
   fechar: "M6 6l12 12M18 6 6 18",
 } as const;
@@ -94,6 +99,7 @@ export function Moldura({ titulo, subtitulo, children }: { titulo: string; subti
       </header>
 
       <main className="mx-auto max-w-7xl px-4 pt-5 pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:px-6 md:py-8">
+        <AvisoAtraso geradoEm={geradoEm} />
         <div className="mb-5 md:mb-6">
           <h1 className="text-[1.65rem] leading-tight font-bold tracking-tight md:text-2xl md:font-semibold">{titulo}</h1>
           {subtitulo && <p className="mt-1 text-sm text-texto-2">{subtitulo}</p>}
@@ -183,7 +189,7 @@ function PainelMais({ rota, geradoEm, fechar }: { rota: string; geradoEm: string
                 <span className="grid h-10 w-10 place-items-center rounded-xl bg-fundo">
                   <Icone nome={m.icone} className="h-5 w-5" />
                 </span>
-                {m.rotulo}
+                {m.longo ?? m.rotulo}
                 <span className="ml-auto text-texto-2" aria-hidden>
                   ›
                 </span>
@@ -232,6 +238,25 @@ export function Aviso({ children }: { children: ReactNode }) {
     <div role="status" className="flex gap-2 rounded-xl bg-aviso-fundo px-4 py-3 text-sm text-aviso-texto">
       <span aria-hidden>⚠</span>
       <div className="min-w-0">{children}</div>
+    </div>
+  );
+}
+
+/** Avisa quando a atualização automática dos dados deixou de rodar em um ou mais pregões. */
+function AvisoAtraso({ geradoEm }: { geradoEm: string | null }) {
+  const [faltam, setFaltam] = useState(0);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- depende do relógio do aparelho
+    setFaltam(geradoEm ? pregoesAtrasados(geradoEm, new Date()) : 0);
+  }, [geradoEm]);
+  if (!geradoEm || faltam === 0) return null;
+  return (
+    <div role="status" className="mb-5 flex gap-2 rounded-xl bg-aviso-fundo px-4 py-3 text-sm text-aviso-texto">
+      <span aria-hidden>⏱</span>
+      <p>
+        <strong>Dados de {formatarDataHora(geradoEm)}</strong>: {faltam === 1 ? "falta a atualização do último pregão" : `faltam as atualizações de ${faltam} pregões`}.
+        Cotações e proventos podem estar desatualizados. Se continuar assim, veja o aviso aberto no GitHub do projeto (aba Issues).
+      </p>
     </div>
   );
 }

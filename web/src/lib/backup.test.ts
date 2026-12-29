@@ -7,6 +7,10 @@ const exemplo = montarBackup(
       { ticker: "MXRF11", cotas: 800, precoMedio: 9.8 },
       { ticker: "HGLG11", cotas: 40, precoMedio: 155.37 },
     ],
+    operacoes: [
+      { id: "l00000", ticker: "KNCR11", tipo: "compra", data: "", cotas: 10, preco: 100, taxas: 0 },
+      { id: "l00001", ticker: "KNCR11", tipo: "venda", data: "2026-03-05", cotas: 4, preco: 104.5, taxas: 1.2 },
+    ],
     criterios: { dyMinimo: 9.5, pesoMaxFundo: 20 },
     plano: { meta: 2000, aporte: 800, reinvestir: true },
   },

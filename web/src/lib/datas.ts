@@ -47,3 +47,21 @@ export function dataCom(dataEx: string): string {
 
 /** "2026-11-03" -> "03/11/2026" */
 export const dataBR = (dataIso: string) => dataIso.split("-").reverse().join("/");
+
+/**
+ * Pregões cujos dados já deveriam estar no site e não estão.
+ * A atualização roda às 18h30 de Brasília nos dias de pregão; damos até as 22h (01h UTC do dia seguinte) de folga.
+ */
+export function pregoesAtrasados(geradoEm: string, agora: Date): number {
+  const diaBrasilia = (d: Date) => new Date(d.getTime() - 3 * 3_600_000).toISOString().slice(0, 10);
+  const gerado = diaBrasilia(new Date(geradoEm));
+  let faltam = 0;
+  // O pregão D já deveria estar no site a partir de D+1 às 01h UTC, ou seja, quando D <= data UTC de (agora - 25h)
+  let d = new Date(agora.getTime() - 25 * 3_600_000);
+  for (let i = 0; i < 60; i++, d = new Date(d.getTime() - 86_400_000)) {
+    const dia = d.toISOString().slice(0, 10);
+    if (dia <= gerado) break;
+    if (diaDePregao(dia)) faltam++;
+  }
+  return faltam;
+}

@@ -13,6 +13,8 @@ export type ItemComparado = {
   cotistas: number | null;
   volume: number | null;
   taxaAdm: number | null;
+  vacancia?: number | null;
+  dividaPct?: number | null;
   nota: number | null;
 };
 
@@ -30,6 +32,8 @@ export const CRITERIOS_COMPARACAO: { chave: keyof ItemComparado; rotulo: string;
   { chave: "patrimonio", rotulo: "Patrimônio", sentido: "maior" },
   { chave: "volume", rotulo: "Liquidez", sentido: "maior" },
   { chave: "taxaAdm", rotulo: "Taxa de administração", sentido: "menor" },
+  { chave: "vacancia", rotulo: "Vacância", sentido: "menor" },
+  { chave: "dividaPct", rotulo: "Dívidas e obrigações", sentido: "menor" },
 ];
 
 function valor(item: ItemComparado, chave: keyof ItemComparado): number | null {

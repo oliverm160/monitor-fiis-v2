@@ -61,6 +61,8 @@ function Comparador() {
           cotistas: fundo.cotistas,
           volume: fundo.volume,
           taxaAdm: fundo.taxaAdm,
+          vacancia: linha.vacancia,
+          dividaPct: linha.dividaPct,
           nota: rec?.nota ?? null,
         };
         return { fundo, linha, rec, momento, item };
@@ -252,6 +254,14 @@ function Tabela({ colunas, melhores, dyMinimo }: { colunas: Coluna[]; melhores: 
         { rotulo: "Patrimônio", chave: "patrimonio", valor: (c) => grande(c.fundo.patrimonio) },
         { rotulo: "Liquidez (último pregão)", chave: "volume", valor: (c) => grande(c.fundo.volume) },
         { rotulo: "Cotistas", valor: (c) => (c.fundo.cotistas ? c.fundo.cotistas.toLocaleString("pt-BR") : "—") },
+      ],
+    },
+    {
+      titulo: "Imóveis e dívidas",
+      linhas: [
+        { rotulo: "Vacância", dica: "Imóveis vagos (informe trimestral da CVM)", chave: "vacancia", valor: (c) => (c.linha.vacancia !== null ? formatarPct(c.linha.vacancia, 1) : "—") },
+        { rotulo: "Inadimplência", dica: "Aluguel que os inquilinos não pagaram", valor: (c) => (c.linha.inadimplencia !== null ? formatarPct(c.linha.inadimplencia, 1) : "—") },
+        { rotulo: "Dívidas e obrigações", dica: "Em % do patrimônio do fundo", chave: "dividaPct", valor: (c) => (c.linha.dividaPct !== null ? `${formatarPct(c.linha.dividaPct, 0)} do patrimônio` : "—") },
       ],
     },
     {

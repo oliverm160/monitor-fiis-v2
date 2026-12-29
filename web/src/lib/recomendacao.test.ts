@@ -113,3 +113,15 @@ describe("melhoresParaAporte", () => {
     expect(melhoresParaAporte(recs).map((r) => r.ticker)).toEqual(["A", "B", "D"]);
   });
 });
+
+describe("imóveis e dívidas", () => {
+  it("vacância, inadimplência e dívida entram nos motivos", () => {
+    const textos = (extra: Partial<Parameters<typeof motivosDoFundo>[0]>) => motivosDoFundo({ ...bom, ...extra }).map((m) => `${m.tipo}: ${m.texto}`);
+    expect(textos({ vacancia: 2 })).toContain("positivo: Imóveis quase todos alugados (vacância de 2,0%)");
+    expect(textos({ vacancia: 20 }).some((t) => t.startsWith("atencao: Vacância de 20,0%"))).toBe(true);
+    expect(textos({ vacancia: 45, inadimplencia: 12 }).filter((t) => t.startsWith("grave"))).toHaveLength(2);
+    expect(textos({ dividaPct: 50 }).some((t) => t.startsWith("atencao: Dívidas e obrigações de 50%"))).toBe(true);
+    expect(textos({ dividaPct: 120 }).some((t) => t.startsWith("grave: Dívidas"))).toBe(true);
+    expect(textos({ vacancia: null, dividaPct: null }).some((t) => /Vacância|Dívidas/.test(t))).toBe(false);
+  });
+});
