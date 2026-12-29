@@ -6,6 +6,7 @@ import { Aviso, Cartao, Moldura } from "@/components/Moldura";
 import { formatarBRL, formatarPct } from "@/lib/analise";
 import { LinkFundo, ListaMotivos, SeloAcao } from "@/components/Fundo";
 import { contextoCarteira, montarRadar, useCarteira, useCriterios, useMercado, type LinhaRadar } from "@/lib/dados";
+import { avaliarMomento } from "@/lib/momento";
 import { melhoresParaAporte, recomendar, type Acao, type Criterios, type Recomendacao } from "@/lib/recomendacao";
 
 export default function PaginaRecomendacoes() {
@@ -42,6 +43,17 @@ function Recomendacoes() {
 
   const porTicker = useMemo(() => new Map(itens.map((i) => [i.rec.ticker, i])), [itens]);
   const melhores = useMemo(() => melhoresParaAporte(itens.map((i) => i.rec)), [itens]);
+  // Bom momento: passou nos critérios e o preço está abaixo do teto e perto do VP (mesma regra da página do fundo)
+  const bomMomento = useMemo(
+    () =>
+      itens
+        .map((i) => ({ i, m: avaliarMomento(i.linha, i.rec, criterios.dyMinimo) }))
+        .filter((x) => x.m.veredito === "Bom momento")
+        .sort((a, b) => b.i.rec.nota - a.i.rec.nota)
+        // no máximo 2 do mesmo setor, para a lista não virar só fundos de papel
+        .filter((x, _, todos) => todos.filter((y) => y.i.linha.setor === x.i.linha.setor).indexOf(x) < 2),
+    [itens, criterios.dyMinimo],
+  );
   const daCarteira = itens.filter((i) => i.naCarteira);
   const semDados = carregando ? [] : posicoes.filter((p) => !porTicker.has(p.ticker)).map((p) => p.ticker);
   const doRadar = itens.filter((i) => !i.naCarteira);
@@ -85,6 +97,44 @@ function Recomendacoes() {
                   </li>
                 ))}
               </ol>
+            )}
+          </Cartao>
+
+          <Cartao
+            titulo="Bom momento para comprar"
+            acao={
+              <Link href="/calculadora" className="-my-2 py-2 text-sm text-serie hover:underline">
+                Calcular renda →
+              </Link>
+            }
+          >
+            <p className="-mt-2 mb-3 text-sm text-texto-2">
+              Fundos que passaram nos critérios e estão com preço abaixo do teto para o seu DY mínimo de {formatarPct(criterios.dyMinimo, 0)}, sem ágio sobre o patrimônio. Os de
+              nota maior vêm primeiro, com no máximo 2 por setor.
+            </p>
+            {bomMomento.length === 0 ? (
+              <p className="text-sm text-texto-2">Nenhum fundo em bom momento agora. Crie um alerta de preço na página Alertas para ser avisado.</p>
+            ) : (
+              <ul className="divide-y divide-borda">
+                {bomMomento.slice(0, 8).map(({ i, m }) => (
+                  <li key={i.rec.ticker} className="flex items-center gap-3 py-3">
+                    <div className="min-w-0 flex-1">
+                      <LinkFundo ticker={i.rec.ticker} className="font-semibold hover:underline">
+                        {i.rec.ticker}
+                      </LinkFundo>
+                      <p className="truncate text-xs text-texto-2">
+                        {i.linha.setor} · DY {formatarPct(i.linha.dy12m, 1)} · P/VP {i.linha.pvp.toFixed(2).replace(".", ",")}
+                      </p>
+                    </div>
+                    <div className="num text-right text-sm">
+                      <p className="font-semibold">{formatarBRL(i.linha.preco)}</p>
+                      <p className="text-xs text-bom">
+                        teto {formatarBRL(m.precoTeto ?? 0)} (−{formatarPct(Math.abs(m.distanciaTetoPct ?? 0), 0)})
+                      </p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
             )}
           </Cartao>
 
