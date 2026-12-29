@@ -42,6 +42,29 @@ jobs:
       # o job para aqui, o site publicado antes continua no ar e o job "aviso" abre uma issue
       - name: Gerar dados de mercado
         run: npm run gerar-dados || (echo "Falhou, tentando de novo em 5 minutos" && sleep 300 && npm run gerar-dados)
+      # Alertas no Telegram (opcional: sem o segredo TELEGRAM_TOKEN e a variável ALERTAS, não faz nada)
+      - name: Lembrar o que já foi avisado
+        if: github.ref == 'refs/heads/main'
+        uses: actions/cache/restore@v4
+        with:
+          path: web/.alertas
+          key: alertas-${{ github.run_id }}
+          restore-keys: alertas-
+      - name: Alertas no Telegram
+        if: github.ref == 'refs/heads/main'
+        continue-on-error: true # um problema no Telegram nunca impede a publicação do site
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          ALERTAS: ${{ vars.ALERTAS }}
+          SITE: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/alertas/
+        run: npm run alertas
+      - name: Guardar o que foi avisado
+        if: github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v4
+        with:
+          path: web/.alertas
+          key: alertas-${{ github.run_id }}
       - run: npm run build
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

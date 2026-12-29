@@ -21,6 +21,7 @@ function backupAtual(): Backup {
   return montarBackup({
     carteira: lerSalvo<Backup["carteira"]>(CHAVES.carteira) ?? [],
     operacoes: lerSalvo<Backup["operacoes"]>(CHAVES.operacoes),
+    alertas: lerSalvo<Backup["alertas"]>(CHAVES.alertas),
     criterios: lerSalvo<Record<string, number>>(CHAVES.criterios),
     plano: lerSalvo<Backup["plano"]>(CHAVES.plano),
   });
@@ -30,6 +31,7 @@ function backupAtual(): Backup {
 function restaurar(b: Backup) {
   localStorage.setItem(CHAVES.carteira, JSON.stringify(b.carteira));
   localStorage.setItem(CHAVES.operacoes, JSON.stringify(b.operacoes ?? []));
+  if (b.alertas) localStorage.setItem(CHAVES.alertas, JSON.stringify(b.alertas));
   if (b.criterios) localStorage.setItem(CHAVES.criterios, JSON.stringify(b.criterios));
   if (b.plano) localStorage.setItem(CHAVES.plano, JSON.stringify(b.plano));
   location.replace(`${BASE}/`);

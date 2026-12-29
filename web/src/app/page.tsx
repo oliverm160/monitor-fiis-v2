@@ -4,6 +4,7 @@ import { CartaoBackup, ImportarDoLink } from "@/components/Backup";
 import { LinhaToque, LinkFundo } from "@/components/Fundo";
 import Link from "next/link";
 import { useMemo, useState, type FormEvent } from "react";
+import { FaixaAlertas } from "@/components/Alertas";
 import { CartaoComparativo } from "@/components/Comparativo";
 import { BarrasHorizontais, BarrasMensais } from "@/components/Graficos";
 import { Aviso, Cartao, Indicador, Moldura } from "@/components/Moldura";
@@ -61,6 +62,7 @@ function Carteira() {
   return (
     <div className="space-y-6">
       <ImportarDoLink />
+      <FaixaAlertas />
       {linhas.length === 0 ? (
         <Cartao titulo="Comece adicionando seus FIIs">
           <p className="mb-4 text-sm text-texto-2">Informe o código, a quantidade de cotas e o preço médio pago.</p>

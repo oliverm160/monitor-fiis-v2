@@ -138,6 +138,9 @@ function Cabecalho(p: {
         <Link href={`/comparar/?t=${fundo.ticker}`} className="botao-sec font-medium text-serie sm:min-h-0 sm:border-0 sm:p-0 sm:hover:bg-transparent sm:hover:underline">
           Comparar com outros →
         </Link>
+        <Link href={`/alertas/?t=${fundo.ticker}`} className="botao-sec font-medium text-serie sm:min-h-0 sm:border-0 sm:p-0 sm:hover:bg-transparent sm:hover:underline">
+          Criar alerta 🔔
+        </Link>
         {links.map((l) => (
           <a key={l.href} href={l.href} target="_blank" rel="noopener noreferrer" className="botao-sec text-serie sm:min-h-0 sm:border-0 sm:p-0 sm:hover:bg-transparent sm:hover:underline">
             {l.rotulo} ↗

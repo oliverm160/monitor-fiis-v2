@@ -10,6 +10,7 @@ export type Backup = {
   criadoEm: string;
   carteira: PosicaoBackup[];
   operacoes?: Operacao[];
+  alertas?: { id: string; ticker: string; tipo: string; valor: number }[];
   criterios?: Record<string, number>;
   plano?: { meta: number; aporte: number; reinvestir: boolean };
 };
@@ -18,6 +19,7 @@ export type Backup = {
 export const CHAVES = {
   carteira: "monitor-fiis:carteira",
   operacoes: "monitor-fiis:operacoes",
+  alertas: "monitor-fiis:alertas",
   criterios: "monitor-fiis:criterios",
   plano: "monitor-fiis:plano-renda",
   ultimoBackup: "monitor-fiis:ultimo-backup",
@@ -59,6 +61,11 @@ export function lerBackup(texto: string): { ok: true; backup: Backup; ignoradas:
     plano && typeof plano.meta === "number" && typeof plano.aporte === "number" && typeof plano.reinvestir === "boolean"
       ? { meta: plano.meta, aporte: plano.aporte, reinvestir: plano.reinvestir }
       : undefined;
+  const alertas = (Array.isArray(b.alertas) ? (b.alertas as Record<string, unknown>[]) : []).flatMap((a) =>
+    a && typeof a.id === "string" && typeof a.ticker === "string" && TICKER.test(a.ticker) && typeof a.tipo === "string" && typeof a.valor === "number"
+      ? [{ id: a.id, ticker: a.ticker, tipo: a.tipo, valor: a.valor }]
+      : [],
+  );
   const listaOps = Array.isArray(b.operacoes) ? (b.operacoes as unknown[]) : [];
   const operacoes = listaOps.filter(operacaoValida).map(({ id, ticker, tipo, data, cotas, preco, taxas }) => ({ id, ticker, tipo, data, cotas, preco, taxas }));
   return {
@@ -69,6 +76,7 @@ export function lerBackup(texto: string): { ok: true; backup: Backup; ignoradas:
       criadoEm: typeof b.criadoEm === "string" ? b.criadoEm : new Date(0).toISOString(),
       carteira,
       ...(operacoes.length ? { operacoes } : {}),
+      ...(alertas.length ? { alertas } : {}),
       criterios: numeros(b.criterios),
       plano: planoOk,
     },
