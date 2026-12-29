@@ -56,9 +56,9 @@ const espera = (ms: number) => new Promise((r) => setTimeout(r, ms));
  */
 export async function baixarDividendos(
   tickers: string[],
-  opcoes: { concorrencia?: number; pausa?: number; buscar?: typeof fetch } = {},
+  opcoes: { concorrencia?: number; pausa?: number; buscar?: typeof fetch; periodo?: string } = {},
 ): Promise<{ dados: Map<string, [string, number][]>; precos: Map<string, [string, number][]>; falhas: number; erros: Record<string, number> }> {
-  const { concorrencia = 2, pausa = 300, buscar = fetch } = opcoes;
+  const { concorrencia = 2, pausa = 300, buscar = fetch, periodo = "3y" } = opcoes;
   const dados = new Map<string, [string, number][]>();
   const precos = new Map<string, [string, number][]>();
   const erros: Record<string, number> = {};
@@ -71,7 +71,7 @@ export async function baixarDividendos(
       for (let tentativa = 1; tentativa <= 4; tentativa++) {
         let motivo = "";
         try {
-          const res = await buscar(`https://query1.finance.yahoo.com/v8/finance/chart/${t}.SA?range=3y&interval=1mo&events=div`, {
+          const res = await buscar(`https://query1.finance.yahoo.com/v8/finance/chart/${t}.SA?range=${periodo}&interval=1mo&events=div`, {
             headers: { "User-Agent": "Mozilla/5.0 (monitor-fiis)" },
           });
           if (res.status === 404) break; // fundo sem página no Yahoo

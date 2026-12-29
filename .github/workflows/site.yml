@@ -42,6 +42,13 @@ jobs:
       # o job para aqui, o site publicado antes continua no ar e o job "aviso" abre uma issue
       - name: Gerar dados de mercado
         run: npm run gerar-dados || (echo "Falhou, tentando de novo em 5 minutos" && sleep 300 && npm run gerar-dados)
+      # Ações e ETFs: opcional. Se falhar, fica a versão já publicada e os FIIs seguem normalmente
+      - name: Gerar dados de ações e ETFs
+        run: |
+          npm run gerar-bolsa || {
+            echo "Falhou: mantendo os dados de ações e ETFs já publicados"
+            curl -sfL "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/dados/bolsa.json" -o public/dados/bolsa.json || echo "Sem versão anterior"
+          }
       # Alertas no Telegram (opcional: sem o segredo TELEGRAM_TOKEN e a variável ALERTAS, não faz nada)
       - name: Lembrar o que já foi avisado
         if: github.ref == 'refs/heads/main'
