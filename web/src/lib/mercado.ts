@@ -75,7 +75,7 @@ export function montarMercado(
 ): Mercado {
   const cvm = new Map(informe.vps.map((v) => [v.ticker, v]));
   const corte = new Date(agora);
-  corte.setMonth(corte.getMonth() - 15);
+  corte.setMonth(corte.getMonth() - 25); // 2 anos: a declaração do IR precisa do ano anterior inteiro
   const desde = corte.toISOString().slice(0, 7);
   const proventos = new Map<string, [string, number][]>();
   for (const p of informe.proventos) {

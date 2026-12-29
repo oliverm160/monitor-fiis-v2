@@ -2,6 +2,7 @@
 
 import { CartaoBackup, ImportarDoLink } from "@/components/Backup";
 import { LinhaToque, LinkFundo } from "@/components/Fundo";
+import Link from "next/link";
 import { useMemo, useState, type FormEvent } from "react";
 import { BarrasHorizontais, BarrasMensais } from "@/components/Graficos";
 import { Aviso, Cartao, Indicador, Moldura } from "@/components/Moldura";
@@ -20,7 +21,7 @@ export default function PaginaCarteira() {
 }
 
 function Carteira() {
-  const { posicoes, carregando, salvar, remover } = useCarteira();
+  const { posicoes, carregando, salvar, remover, comOperacoes } = useCarteira();
   const { porTicker, carregando: carregandoMercado, erro } = useMercado();
   const [editando, setEditando] = useState<LinhaCarteira | null>(null);
 
@@ -30,7 +31,13 @@ function Carteira() {
     const saldo = linhas.reduce((s, l) => s + l.saldo, 0);
     const prov = linhas.reduce((s, l) => s + l.proventos12m, 0);
     const renda = linhas.reduce((s, l) => s + l.rendaMensal, 0);
-    return { investido, saldo, prov, renda, retornoTotal: saldo - investido + prov };
+    return {
+      investido,
+      saldo,
+      prov,
+      renda,
+      retornoTotal: saldo - investido + prov,
+    };
   }, [linhas]);
   const setores = useMemo(() => pesoPorSetor(linhas), [linhas]);
   const meses = useMemo(() => proventosPorMes(linhas), [linhas]);
@@ -92,7 +99,13 @@ function Carteira() {
               </Cartao>
             </div>
             <Cartao titulo="Diversificação por setor">
-              <BarrasHorizontais itens={setores.map((s) => ({ rotulo: s.setor, pct: s.pct, valor: s.valor }))} />
+              <BarrasHorizontais
+                itens={setores.map((s) => ({
+                  rotulo: s.setor,
+                  pct: s.pct,
+                  valor: s.valor,
+                }))}
+              />
             </Cartao>
           </div>
 
@@ -102,7 +115,7 @@ function Carteira() {
                 <LinhaToque
                   key={l.ticker}
                   ticker={l.ticker}
-                  sub={`${l.cotas} cotas · ${l.setor}`}
+                  sub={`${l.cotas} cotas · ${l.setor}${comOperacoes.has(l.ticker) ? " · pelo histórico" : ""}`}
                   direita={
                     <>
                       <p className="font-medium">{carregandoMercado ? "…" : formatarBRL(l.saldo)}</p>
@@ -118,17 +131,32 @@ function Carteira() {
                     </>
                   }
                   acao={
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditando(l);
-                        requestAnimationFrame(() => document.getElementById("form-posicao")?.scrollIntoView({ behavior: "smooth", block: "center" }));
-                      }}
-                      className="ml-1 grid h-11 w-11 shrink-0 place-items-center rounded-full text-serie active:bg-fundo"
-                      aria-label={`Editar ${l.ticker}`}
-                    >
-                      ✎
-                    </button>
+                    comOperacoes.has(l.ticker) ? (
+                      <Link
+                        href={`/ir/?t=${l.ticker}`}
+                        className="ml-1 grid h-11 w-11 shrink-0 place-items-center rounded-full text-serie active:bg-fundo"
+                        aria-label={`Registrar operação de ${l.ticker}`}
+                      >
+                        ✎
+                      </Link>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditando(l);
+                          requestAnimationFrame(() =>
+                            document.getElementById("form-posicao")?.scrollIntoView({
+                              behavior: "smooth",
+                              block: "center",
+                            }),
+                          );
+                        }}
+                        className="ml-1 grid h-11 w-11 shrink-0 place-items-center rounded-full text-serie active:bg-fundo"
+                        aria-label={`Editar ${l.ticker}`}
+                      >
+                        ✎
+                      </button>
+                    )
                   }
                 />
               ))}
@@ -147,14 +175,18 @@ function Carteira() {
                     <th className="text-right">Renda/mês</th>
                     <th className="text-right">DY 12m</th>
                     <th className="text-right">YoC</th>
-                    <th className="text-right" title="Cotas para os proventos comprarem 1 cota por mês">Nº mágico</th>
+                    <th className="text-right" title="Cotas para os proventos comprarem 1 cota por mês">
+                      Nº mágico
+                    </th>
                     <th />
                   </tr>
                 </thead>
                 <tbody>
                   {linhas.map((l) => (
                     <tr key={l.ticker}>
-                      <td className="font-medium"><LinkFundo ticker={l.ticker} /></td>
+                      <td className="font-medium">
+                        <LinkFundo ticker={l.ticker} />
+                      </td>
                       <td className="text-texto-2">{l.setor}</td>
                       <td className="text-right">{l.cotas}</td>
                       <td className="text-right">{formatarBRL(l.precoMedio)}</td>
@@ -175,9 +207,15 @@ function Carteira() {
                         )}
                       </td>
                       <td className="text-right">
-                        <button className="text-xs text-serie hover:underline" onClick={() => setEditando(l)}>
-                          Editar
-                        </button>
+                        {comOperacoes.has(l.ticker) ? (
+                          <Link href={`/ir/?t=${l.ticker}`} className="text-xs text-serie hover:underline" title="Controlado pelo histórico de operações">
+                            Operações
+                          </Link>
+                        ) : (
+                          <button className="text-xs text-serie hover:underline" onClick={() => setEditando(l)}>
+                            Editar
+                          </button>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -207,6 +245,13 @@ function Carteira() {
               }
               onCancelar={editando ? () => setEditando(null) : undefined}
             />
+            <p className="mt-3 text-xs text-texto-2">
+              Prefere registrar cada compra e venda? Use{" "}
+              <Link href="/ir" className="text-serie underline">
+                Operações e IR
+              </Link>
+              : o preço médio e o imposto são calculados sozinhos.
+            </p>
           </Cartao>
         </>
       )}

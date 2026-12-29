@@ -3,9 +3,10 @@
 // Dados do site, sem servidor nem banco:
 // - mercado: arquivo estático public/dados/mercado.json, gerado pelo GitHub Actions;
 // - carteira e preferências: salvas no próprio navegador (localStorage).
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { alertasFundo, calcularScore, metricasProventos, numeroMagico, type Provento } from "./analise";
 import type { FundoMercado, Mercado } from "./mercado";
+import { consolidar, novoIdOperacao, type Operacao } from "./operacoes";
 import { CRITERIOS_PADRAO, type ContextoCarteira, type Criterios } from "./recomendacao";
 
 export type { FundoMercado } from "./mercado";
@@ -64,27 +65,49 @@ export function referencia(f?: FundoMercado): Date | undefined {
 
 // ---------- Preferências no navegador ----------
 
-/** Estado guardado no localStorage. Começa com o valor padrão e lê o salvo depois de montar (o site é estático). */
+const MUDOU = "monitor-fiis:mudou";
+
+function lerChave<T>(chave: string, padrao: T): T {
+  try {
+    const salvo = localStorage.getItem(chave);
+    return salvo === null ? padrao : (JSON.parse(salvo) as T);
+  } catch {
+    return padrao; // valor inválido: fica o padrão
+  }
+}
+
+/**
+ * Estado guardado no localStorage. Começa com o valor padrão e lê o salvo depois de montar (o site é estático).
+ * Telas que usam a mesma chave ficam em sincronia (inclusive em outras abas).
+ */
 export function useGuardado<T>(chave: string, padrao: T) {
   const [valor, setValor] = useState<T>(padrao);
   const [pronto, setPronto] = useState(false);
+  const padraoRef = useRef(padrao);
   useEffect(() => {
-    try {
-      const salvo = localStorage.getItem(chave);
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- leitura do que está salvo no navegador
-      if (salvo !== null) setValor(JSON.parse(salvo) as T);
-    } catch {
-      /* valor inválido: fica o padrão */
-    }
+    const ler = () => setValor(lerChave(chave, padraoRef.current));
+    ler();
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- leitura do que está salvo no navegador
     setPronto(true);
+    const aoMudar = (e: Event) => {
+      const k = e instanceof StorageEvent ? e.key : (e as CustomEvent<string>).detail;
+      if (k === chave) ler();
+    };
+    window.addEventListener(MUDOU, aoMudar);
+    window.addEventListener("storage", aoMudar);
+    return () => {
+      window.removeEventListener(MUDOU, aoMudar);
+      window.removeEventListener("storage", aoMudar);
+    };
   }, [chave]);
   const guardar = useCallback(
-    (novo: T | ((atual: T) => T)) =>
-      setValor((atual) => {
-        const v = typeof novo === "function" ? (novo as (a: T) => T)(atual) : novo;
-        localStorage.setItem(chave, JSON.stringify(v));
-        return v;
-      }),
+    (novo: T | ((atual: T) => T)) => {
+      const atual = lerChave(chave, padraoRef.current);
+      const v = typeof novo === "function" ? (novo as (a: T) => T)(atual) : novo;
+      localStorage.setItem(chave, JSON.stringify(v));
+      setValor(v);
+      window.dispatchEvent(new CustomEvent(MUDOU, { detail: chave }));
+    },
     [chave],
   );
   return [valor, guardar, pronto] as const;
@@ -94,17 +117,74 @@ export function useGuardado<T>(chave: string, padrao: T) {
 
 export type Posicao = { ticker: string; cotas: number; precoMedio: number };
 
+/**
+ * Carteira = posições digitadas à mão + posições calculadas pelo histórico de operações.
+ * Um fundo com operações registradas passa a ser controlado só por elas (preço médio automático).
+ */
 export function useCarteira() {
-  const [posicoes, setPosicoes, pronto] = useGuardado<Posicao[]>("monitor-fiis:carteira", []);
-  const salvar = useCallback(
-    async (ticker: string, cotas: number, precoMedio: number) =>
-      setPosicoes((atual) =>
-        [...atual.filter((p) => p.ticker !== ticker), { ticker, cotas, precoMedio }].sort((a, b) => a.ticker.localeCompare(b.ticker)),
-      ),
-    [setPosicoes],
+  const [manuais, setManuais, prontoManuais] = useGuardado<Posicao[]>("monitor-fiis:carteira", []);
+  const [operacoes, setOperacoes, prontoOps] = useGuardado<Operacao[]>("monitor-fiis:operacoes", []);
+  const consolidado = useMemo(() => consolidar(operacoes), [operacoes]);
+  const comOperacoes = useMemo(() => new Set(operacoes.map((o) => o.ticker)), [operacoes]);
+  const posicoes = useMemo(
+    () =>
+      [
+        ...manuais.filter((p) => !comOperacoes.has(p.ticker)),
+        ...consolidado.posicoes.map(({ ticker, cotas, precoMedio }) => ({ ticker, cotas, precoMedio })),
+      ].sort((a, b) => a.ticker.localeCompare(b.ticker)),
+    [manuais, consolidado, comOperacoes],
   );
-  const remover = useCallback(async (ticker: string) => setPosicoes((atual) => atual.filter((p) => p.ticker !== ticker)), [setPosicoes]);
-  return { posicoes, carregando: !pronto, salvar, remover };
+  const salvar = useCallback(
+    async (ticker: string, cotas: number, precoMedio: number) => {
+      if (lerChave<Operacao[]>("monitor-fiis:operacoes", []).some((o) => o.ticker === ticker))
+        throw new Error(`${ticker} é controlado pelo histórico de operações. Registre a compra ou a venda em "Operações e IR".`);
+      setManuais((atual) =>
+        [...atual.filter((p) => p.ticker !== ticker), { ticker, cotas, precoMedio }].sort((a, b) => a.ticker.localeCompare(b.ticker)),
+      );
+    },
+    [setManuais],
+  );
+  const remover = useCallback(
+    async (ticker: string) => {
+      setManuais((atual) => atual.filter((p) => p.ticker !== ticker));
+      setOperacoes((atual) => atual.filter((o) => o.ticker !== ticker));
+    },
+    [setManuais, setOperacoes],
+  );
+  /**
+   * Registra operações. Se o fundo ainda era digitado à mão, a posição antiga vira um "saldo inicial"
+   * (sem data) para o preço médio continuar certo. Devolve quantos saldos iniciais foram criados.
+   */
+  const adicionarOperacoes = useCallback(
+    (novas: Operacao[]) => {
+      const atuaisManuais = lerChave<Posicao[]>("monitor-fiis:carteira", []);
+      const jaTem = new Set(lerChave<Operacao[]>("monitor-fiis:operacoes", []).map((o) => o.ticker));
+      const iniciais: Operacao[] = atuaisManuais
+        .filter((p) => !jaTem.has(p.ticker) && novas.some((n) => n.ticker === p.ticker))
+        .map((p) => ({ id: novoIdOperacao(), ticker: p.ticker, tipo: "compra", data: "", cotas: p.cotas, preco: p.precoMedio, taxas: 0 }));
+      setOperacoes((atual) => [...atual, ...iniciais, ...novas]);
+      if (iniciais.length) setManuais((atual) => atual.filter((p) => !iniciais.some((i) => i.ticker === p.ticker)));
+      return iniciais.length;
+    },
+    [setOperacoes, setManuais],
+  );
+  const removerOperacao = useCallback((id: string) => setOperacoes((atual) => atual.filter((o) => o.id !== id)), [setOperacoes]);
+  const editarOperacao = useCallback(
+    (id: string, parcial: Partial<Omit<Operacao, "id">>) => setOperacoes((atual) => atual.map((o) => (o.id === id ? { ...o, ...parcial } : o))),
+    [setOperacoes],
+  );
+  return {
+    posicoes,
+    operacoes,
+    comOperacoes,
+    errosOperacoes: consolidado.erros,
+    carregando: !prontoManuais || !prontoOps,
+    salvar,
+    remover,
+    adicionarOperacoes,
+    removerOperacao,
+    editarOperacao,
+  };
 }
 
 /** Critérios das recomendações (DY mínimo e limites), guardados no navegador. */

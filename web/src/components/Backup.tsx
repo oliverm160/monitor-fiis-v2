@@ -3,7 +3,7 @@
 // Backup da carteira: arquivo para guardar e link para abrir em outro aparelho (celular).
 import { useEffect, useState } from "react";
 import { Cartao } from "@/components/Moldura";
-import { CHAVES, codificarParaLink, decodificarLink, lerBackup, montarBackup, tempoDesde, type Backup } from "@/lib/backup";
+import { CHAVES, codificarParaLink, fundosDoBackup, decodificarLink, lerBackup, montarBackup, tempoDesde, type Backup } from "@/lib/backup";
 
 const BASE = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
 
@@ -20,6 +20,7 @@ function lerSalvo<T>(chave: string): T | undefined {
 function backupAtual(): Backup {
   return montarBackup({
     carteira: lerSalvo<Backup["carteira"]>(CHAVES.carteira) ?? [],
+    operacoes: lerSalvo<Backup["operacoes"]>(CHAVES.operacoes),
     criterios: lerSalvo<Record<string, number>>(CHAVES.criterios),
     plano: lerSalvo<Backup["plano"]>(CHAVES.plano),
   });
@@ -28,6 +29,7 @@ function backupAtual(): Backup {
 /** Grava o backup no navegador e recarrega a página para todas as telas lerem os dados novos. */
 function restaurar(b: Backup) {
   localStorage.setItem(CHAVES.carteira, JSON.stringify(b.carteira));
+  localStorage.setItem(CHAVES.operacoes, JSON.stringify(b.operacoes ?? []));
   if (b.criterios) localStorage.setItem(CHAVES.criterios, JSON.stringify(b.criterios));
   if (b.plano) localStorage.setItem(CHAVES.plano, JSON.stringify(b.plano));
   location.replace(`${BASE}/`);
@@ -65,13 +67,13 @@ export function CartaoBackup({ temCarteira }: { temCarteira: boolean }) {
     a.click();
     URL.revokeObjectURL(url);
     atualizarUltimo();
-    avisar("bom", `Backup baixado com ${b.carteira.length} fundos. Guarde o arquivo no Google Drive, e-mail ou WhatsApp.`);
+    avisar("bom", `Backup baixado com ${fundosDoBackup(b).length} fundos${b.operacoes?.length ? ` e ${b.operacoes.length} operações` : ""}. Guarde o arquivo no Google Drive, e-mail ou WhatsApp.`);
   }
 
   async function abrirArquivo(arquivo: File) {
     const r = lerBackup(await arquivo.text());
     if (!r.ok) return avisar("ruim", r.erro);
-    if (!confirm(`Restaurar o backup com ${r.backup.carteira.length} fundos? A carteira deste aparelho será substituída.`)) return;
+    if (!confirm(`Restaurar o backup com ${fundosDoBackup(r.backup).length} fundos? A carteira deste aparelho será substituída.`)) return;
     restaurar(r.backup);
   }
 
@@ -189,7 +191,7 @@ export function ImportarDoLink() {
         Trazer a carteira do link?
       </h2>
       <p className="mt-1 text-sm text-texto-2">
-        {backup.carteira.length} fundos: {backup.carteira.map((p) => `${p.ticker} (${p.cotas})`).join(", ")}.
+        {fundosDoBackup(backup).length} fundos: {fundosDoBackup(backup).map((p) => `${p.ticker} (${p.cotas})`).join(", ")}.
         {backup.plano && " Inclui a sua meta de renda."}
       </p>
       {atual > 0 && (

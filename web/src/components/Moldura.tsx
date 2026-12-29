@@ -6,7 +6,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { BotaoInstalar } from "@/components/Instalar";
 import { formatarDataHora, useMercado } from "@/lib/dados";
 
-type Item = { href: string; rotulo: string; curto: string; icone: keyof typeof ICONES };
+type Item = { href: string; rotulo: string; curto: string; longo?: string; icone: keyof typeof ICONES };
 
 const MENU: Item[] = [
   { href: "/", rotulo: "Carteira", curto: "Carteira", icone: "carteira" },
@@ -14,6 +14,7 @@ const MENU: Item[] = [
   { href: "/recomendacoes", rotulo: "Recomendações", curto: "Indicações", icone: "estrela" },
   { href: "/radar", rotulo: "Radar", curto: "Radar", icone: "radar" },
   { href: "/aporte", rotulo: "Aporte", curto: "Aporte", icone: "aporte" },
+  { href: "/ir", rotulo: "IR", curto: "IR", longo: "Operações e IR", icone: "recibo" },
   { href: "/fundos", rotulo: "Fundos", curto: "Fundos", icone: "lista" },
   { href: "/comparar", rotulo: "Comparar", curto: "Comparar", icone: "comparar" },
 ];
@@ -30,6 +31,7 @@ const ICONES = {
   aporte: "M12 5v14M5 12h14",
   lista: "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01",
   comparar: "M8 4v16M16 4v16M4 8h8M12 16h8",
+  recibo: "M6 3h12v18l-3-2-3 2-3-2-3 2V3ZM9 8h6M9 12h6M9 16h3",
   mais: "M5 12h.01M12 12h.01M19 12h.01",
   fechar: "M6 6l12 12M18 6 6 18",
 } as const;
@@ -183,7 +185,7 @@ function PainelMais({ rota, geradoEm, fechar }: { rota: string; geradoEm: string
                 <span className="grid h-10 w-10 place-items-center rounded-xl bg-fundo">
                   <Icone nome={m.icone} className="h-5 w-5" />
                 </span>
-                {m.rotulo}
+                {m.longo ?? m.rotulo}
                 <span className="ml-auto text-texto-2" aria-hidden>
                   ›
                 </span>

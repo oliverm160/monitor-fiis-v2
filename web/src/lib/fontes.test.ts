@@ -154,7 +154,7 @@ describe("arquivo de mercado", () => {
   const informe = {
     vps: [vp],
     proventos: [
-      { ticker: "MXRF11", mes: "2025-01-01", porCota: 0.1 }, // antigo demais: fica de fora
+      { ticker: "MXRF11", mes: "2024-10-01", porCota: 0.1 }, // mais de 2 anos: fica de fora
       { ticker: "MXRF11", mes: "2026-10-01", porCota: 0.1 },
       { ticker: "MXRF11", mes: "2026-09-01", porCota: 0.1 },
     ],
