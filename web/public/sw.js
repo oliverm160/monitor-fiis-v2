@@ -2,11 +2,11 @@
 // - Páginas e dados de mercado: tenta a internet primeiro; sem conexão, usa a cópia guardada.
 // - Arquivos do site com hash no nome (/_next/static/): guardados de vez, porque nunca mudam.
 // Mude VERSAO para descartar as cópias antigas.
-const VERSAO = "v3";
+const VERSAO = "v5";
 const CACHE = `monitor-fiis-${VERSAO}`;
 const BASE = new URL(self.registration.scope).pathname; // "/" ou "/monitor-fiis-v2/"
 // Todas as páginas são guardadas já na instalação (são poucas e pequenas), junto com os dados
-const PAGINAS = ["", "renda/", "recomendacoes/", "radar/", "aporte/", "alertas/", "ir/", "fundos/", "comparar/", "fundo/"];
+const PAGINAS = ["", "renda/", "recomendacoes/", "radar/", "aporte/", "alertas/", "calculadora/", "acoes/", "etfs/", "ativo/", "ir/", "fundos/", "comparar/", "fundo/"];
 const INICIAIS = [...PAGINAS.map((p) => BASE + p), `${BASE}dados/mercado.json`];
 
 // Página mostrada quando não há internet nem cópia guardada (nunca mostra outra página no lugar)

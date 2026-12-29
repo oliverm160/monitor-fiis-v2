@@ -147,6 +147,11 @@ export function LinhaMensal({ pontos, formatar = formatarBRL }: { pontos: { mes:
   const y = (v: number) => m.topo + ((max - v) * (A - m.topo - m.base)) / (max - min);
   const caminho = pontos.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.valor).toFixed(1)}`).join(" ");
   const marcas = [min + folga, (min + max) / 2, max - folga];
+  // Até 6 rótulos de mês, para não encavalar em históricos longos; com muitos pontos, só a linha (o ponto aparece ao passar o dedo)
+  const passo = Math.max(1, Math.ceil(pontos.length / 6));
+  const comRotulo = (i: number) => (i === pontos.length - 1 ? true : i % passo === 0 && pontos.length - 1 - i >= passo / 2);
+  const muitos = pontos.length > 24;
+  const larguraAlvo = Math.max(6, (L - m.esq - m.dir) / (pontos.length - 1));
 
   return (
     <div>
@@ -184,7 +189,7 @@ export function LinhaMensal({ pontos, formatar = formatarBRL }: { pontos: { mes:
               </g>
             ))}
             {pontos.map((p, i) =>
-              i % 2 === 0 || i === pontos.length - 1 ? (
+              comRotulo(i) ? (
                 <text key={p.mes} x={x(i)} y={A - 8} textAnchor={i === pontos.length - 1 ? "end" : "middle"} className="fill-[var(--texto-2)] text-[11px]">
                   {rotuloMes(p.mes)}
                 </text>
@@ -193,8 +198,10 @@ export function LinhaMensal({ pontos, formatar = formatarBRL }: { pontos: { mes:
             <path d={caminho} fill="none" stroke="var(--serie-1)" strokeWidth={2} strokeLinejoin="round" />
             {pontos.map((p, i) => (
               <g key={p.mes} onMouseEnter={() => setAtivo(i)}>
-                <rect x={x(i) - 14} y={m.topo} width={28} height={A - m.topo - m.base} fill="transparent" />
-                <circle cx={x(i)} cy={y(p.valor)} r={ativo === i ? 5 : 4} fill="var(--serie-1)" stroke="var(--superficie)" strokeWidth={2} />
+                <rect x={x(i) - Math.min(14, larguraAlvo / 2)} y={m.topo} width={Math.min(28, larguraAlvo)} height={A - m.topo - m.base} fill="transparent" />
+                {(!muitos || ativo === i) && (
+                  <circle cx={x(i)} cy={y(p.valor)} r={ativo === i ? 5 : 4} fill="var(--serie-1)" stroke="var(--superficie)" strokeWidth={2} />
+                )}
               </g>
             ))}
           </svg>
